@@ -1,0 +1,615 @@
+{
+  "ablation_descriptions": {
+    "k1_no_history": "Window length k=1 (current event e_t only, zero sequence history).",
+    "no_pressure": "Drop under_pressure and pressure count/rate features.",
+    "no_spatial": "Drop pitch coordinates, goal distance/angle, zones, and displacements.",
+    "no_tempo_score": "Drop delta_t, poss_elapsed_sec, match_minute, and goal_diff_at_t."
+  },
+  "compared_models": [
+    "xgboost",
+    "small_causal_transformer"
+  ],
+  "deltas_vs_full": {
+    "k1_no_history": {
+      "small_causal_transformer": {
+        "delta_brier_score": 7.3e-05,
+        "delta_ece": -0.000382,
+        "delta_f1": 0.002809,
+        "delta_pr_auc": -0.00231,
+        "delta_roc_auc": -0.00407
+      },
+      "xgboost": {
+        "delta_brier_score": 0.000176,
+        "delta_ece": 0.000364,
+        "delta_f1": -0.001811,
+        "delta_pr_auc": -0.002481,
+        "delta_roc_auc": -0.004904
+      }
+    },
+    "no_pressure": {
+      "small_causal_transformer": {
+        "delta_brier_score": -5.5e-05,
+        "delta_ece": 0.000362,
+        "delta_f1": 0.005045,
+        "delta_pr_auc": 0.001279,
+        "delta_roc_auc": -0.000527
+      },
+      "xgboost": {
+        "delta_brier_score": 0.000161,
+        "delta_ece": 0.000234,
+        "delta_f1": -0.002282,
+        "delta_pr_auc": -0.0044,
+        "delta_roc_auc": -0.001168
+      }
+    },
+    "no_spatial": {
+      "small_causal_transformer": {
+        "delta_brier_score": 0.006478,
+        "delta_ece": 0.000252,
+        "delta_f1": -0.143337,
+        "delta_pr_auc": -0.139423,
+        "delta_roc_auc": -0.153319
+      },
+      "xgboost": {
+        "delta_brier_score": 0.006499,
+        "delta_ece": 0.002801,
+        "delta_f1": -0.146997,
+        "delta_pr_auc": -0.13809,
+        "delta_roc_auc": -0.157217
+      }
+    },
+    "no_tempo_score": {
+      "small_causal_transformer": {
+        "delta_brier_score": -0.000115,
+        "delta_ece": -0.000252,
+        "delta_f1": 0.00506,
+        "delta_pr_auc": 0.00282,
+        "delta_roc_auc": 0.000541
+      },
+      "xgboost": {
+        "delta_brier_score": 9e-06,
+        "delta_ece": 0.000427,
+        "delta_f1": 0.001277,
+        "delta_pr_auc": -0.001631,
+        "delta_roc_auc": 0.000454
+      }
+    }
+  },
+  "results": {
+    "full": {
+      "small_causal_transformer": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.060431,
+            "bootstrap_std": 0.001942,
+            "ci_95_high": 0.064114,
+            "ci_95_low": 0.056649,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060321
+          },
+          "ece": {
+            "bootstrap_mean": 0.004823,
+            "bootstrap_std": 0.001184,
+            "ci_95_high": 0.007214,
+            "ci_95_low": 0.002722,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.00413
+          },
+          "f1": {
+            "bootstrap_mean": 0.341421,
+            "bootstrap_std": 0.008374,
+            "ci_95_high": 0.358104,
+            "ci_95_low": 0.325419,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.341243
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.278734,
+            "bootstrap_std": 0.009882,
+            "ci_95_high": 0.298389,
+            "ci_95_low": 0.259613,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.27841
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.803113,
+            "bootstrap_std": 0.005156,
+            "ci_95_high": 0.812847,
+            "ci_95_low": 0.792921,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.803142
+          }
+        },
+        "calibration": "raw",
+        "continuous_features": [
+          "x",
+          "y",
+          "dist_to_goal",
+          "angle_to_goal",
+          "dx_past_only",
+          "dy_past_only",
+          "disp_len_past_only",
+          "has_past_disp",
+          "delta_t",
+          "poss_elapsed_sec",
+          "under_pressure",
+          "goal_diff_at_t",
+          "match_minute"
+        ],
+        "n_continuous_features": 13,
+        "window_size": 8
+      },
+      "xgboost": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.060278,
+            "bootstrap_std": 0.001925,
+            "ci_95_high": 0.063836,
+            "ci_95_low": 0.056487,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060175
+          },
+          "ece": {
+            "bootstrap_mean": 0.002777,
+            "bootstrap_std": 0.001224,
+            "ci_95_high": 0.005721,
+            "ci_95_low": 0.000966,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.001135
+          },
+          "f1": {
+            "bootstrap_mean": 0.34561,
+            "bootstrap_std": 0.007907,
+            "ci_95_high": 0.361552,
+            "ci_95_low": 0.330795,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.34534
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.280438,
+            "bootstrap_std": 0.010026,
+            "ci_95_high": 0.300944,
+            "ci_95_low": 0.261801,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.279979
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.804893,
+            "bootstrap_std": 0.00505,
+            "ci_95_high": 0.815035,
+            "ci_95_low": 0.794802,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.804884
+          }
+        },
+        "calibration": "raw",
+        "n_features": 78
+      }
+    },
+    "k1_no_history": {
+      "small_causal_transformer": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.060501,
+            "bootstrap_std": 0.00198,
+            "ci_95_high": 0.064227,
+            "ci_95_low": 0.056656,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060394
+          },
+          "ece": {
+            "bootstrap_mean": 0.004776,
+            "bootstrap_std": 0.001668,
+            "ci_95_high": 0.008217,
+            "ci_95_low": 0.001944,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.003748
+          },
+          "f1": {
+            "bootstrap_mean": 0.344308,
+            "bootstrap_std": 0.008058,
+            "ci_95_high": 0.360772,
+            "ci_95_low": 0.329154,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.344052
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.276538,
+            "bootstrap_std": 0.009978,
+            "ci_95_high": 0.296721,
+            "ci_95_low": 0.25759,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.2761
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.799071,
+            "bootstrap_std": 0.005531,
+            "ci_95_high": 0.810273,
+            "ci_95_low": 0.78818,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.799072
+          }
+        },
+        "calibration": "raw",
+        "continuous_features": [
+          "x",
+          "y",
+          "dist_to_goal",
+          "angle_to_goal",
+          "delta_t",
+          "poss_elapsed_sec",
+          "under_pressure",
+          "goal_diff_at_t",
+          "match_minute"
+        ],
+        "n_continuous_features": 9,
+        "window_size": 1
+      },
+      "xgboost": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.060453,
+            "bootstrap_std": 0.001951,
+            "ci_95_high": 0.064127,
+            "ci_95_low": 0.05672,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060351
+          },
+          "ece": {
+            "bootstrap_mean": 0.002879,
+            "bootstrap_std": 0.001299,
+            "ci_95_high": 0.006306,
+            "ci_95_low": 0.001004,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.001499
+          },
+          "f1": {
+            "bootstrap_mean": 0.343795,
+            "bootstrap_std": 0.007711,
+            "ci_95_high": 0.359527,
+            "ci_95_low": 0.32882,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.343529
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.278025,
+            "bootstrap_std": 0.010419,
+            "ci_95_high": 0.297983,
+            "ci_95_low": 0.25732,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.277498
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.800001,
+            "bootstrap_std": 0.00554,
+            "ci_95_high": 0.810629,
+            "ci_95_low": 0.788935,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.79998
+          }
+        },
+        "calibration": "raw",
+        "n_features": 39
+      }
+    },
+    "no_pressure": {
+      "small_causal_transformer": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.06037,
+            "bootstrap_std": 0.001943,
+            "ci_95_high": 0.064005,
+            "ci_95_low": 0.056568,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060266
+          },
+          "ece": {
+            "bootstrap_mean": 0.00519,
+            "bootstrap_std": 0.001114,
+            "ci_95_high": 0.007502,
+            "ci_95_low": 0.002963,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.004492
+          },
+          "f1": {
+            "bootstrap_mean": 0.346576,
+            "bootstrap_std": 0.008679,
+            "ci_95_high": 0.364518,
+            "ci_95_low": 0.329681,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.346288
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.280195,
+            "bootstrap_std": 0.009959,
+            "ci_95_high": 0.300412,
+            "ci_95_low": 0.261104,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.279689
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.802621,
+            "bootstrap_std": 0.005088,
+            "ci_95_high": 0.812251,
+            "ci_95_low": 0.792636,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.802615
+          }
+        },
+        "calibration": "raw",
+        "continuous_features": [
+          "x",
+          "y",
+          "dist_to_goal",
+          "angle_to_goal",
+          "dx_past_only",
+          "dy_past_only",
+          "disp_len_past_only",
+          "has_past_disp",
+          "delta_t",
+          "poss_elapsed_sec",
+          "goal_diff_at_t",
+          "match_minute"
+        ],
+        "n_continuous_features": 12,
+        "window_size": 8
+      },
+      "xgboost": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.06044,
+            "bootstrap_std": 0.001933,
+            "ci_95_high": 0.064014,
+            "ci_95_low": 0.056637,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060336
+          },
+          "ece": {
+            "bootstrap_mean": 0.002831,
+            "bootstrap_std": 0.001238,
+            "ci_95_high": 0.005931,
+            "ci_95_low": 0.000992,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.001369
+          },
+          "f1": {
+            "bootstrap_mean": 0.343376,
+            "bootstrap_std": 0.007692,
+            "ci_95_high": 0.358312,
+            "ci_95_low": 0.328725,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.343058
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.276141,
+            "bootstrap_std": 0.010037,
+            "ci_95_high": 0.296641,
+            "ci_95_low": 0.257961,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.275579
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.80372,
+            "bootstrap_std": 0.005052,
+            "ci_95_high": 0.8139,
+            "ci_95_low": 0.793586,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.803716
+          }
+        },
+        "calibration": "raw",
+        "n_features": 75
+      }
+    },
+    "no_spatial": {
+      "small_causal_transformer": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.066919,
+            "bootstrap_std": 0.002252,
+            "ci_95_high": 0.071185,
+            "ci_95_low": 0.062562,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.066799
+          },
+          "ece": {
+            "bootstrap_mean": 0.005369,
+            "bootstrap_std": 0.002183,
+            "ci_95_high": 0.009973,
+            "ci_95_low": 0.001707,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.004382
+          },
+          "f1": {
+            "bootstrap_mean": 0.198204,
+            "bootstrap_std": 0.007582,
+            "ci_95_high": 0.213557,
+            "ci_95_low": 0.183671,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.197906
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.1396,
+            "bootstrap_std": 0.006638,
+            "ci_95_high": 0.153542,
+            "ci_95_low": 0.127301,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.138987
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.649906,
+            "bootstrap_std": 0.006877,
+            "ci_95_high": 0.664246,
+            "ci_95_low": 0.637178,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.649823
+          }
+        },
+        "calibration": "raw",
+        "continuous_features": [
+          "delta_t",
+          "poss_elapsed_sec",
+          "under_pressure",
+          "goal_diff_at_t",
+          "match_minute"
+        ],
+        "n_continuous_features": 5,
+        "window_size": 8
+      },
+      "xgboost": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.066792,
+            "bootstrap_std": 0.002222,
+            "ci_95_high": 0.070986,
+            "ci_95_low": 0.06246,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.066674
+          },
+          "ece": {
+            "bootstrap_mean": 0.004894,
+            "bootstrap_std": 0.001576,
+            "ci_95_high": 0.00822,
+            "ci_95_low": 0.002193,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.003936
+          },
+          "f1": {
+            "bootstrap_mean": 0.198617,
+            "bootstrap_std": 0.008313,
+            "ci_95_high": 0.215413,
+            "ci_95_low": 0.18239,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.198343
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.14257,
+            "bootstrap_std": 0.007426,
+            "ci_95_high": 0.157993,
+            "ci_95_low": 0.128322,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.141889
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.647856,
+            "bootstrap_std": 0.007994,
+            "ci_95_high": 0.662928,
+            "ci_95_low": 0.633441,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.647667
+          }
+        },
+        "calibration": "raw",
+        "n_features": 46
+      }
+    },
+    "no_tempo_score": {
+      "small_causal_transformer": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.060321,
+            "bootstrap_std": 0.001956,
+            "ci_95_high": 0.063974,
+            "ci_95_low": 0.056499,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060206
+          },
+          "ece": {
+            "bootstrap_mean": 0.0049,
+            "bootstrap_std": 0.001565,
+            "ci_95_high": 0.008095,
+            "ci_95_low": 0.002356,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.003878
+          },
+          "f1": {
+            "bootstrap_mean": 0.346553,
+            "bootstrap_std": 0.008407,
+            "ci_95_high": 0.363822,
+            "ci_95_low": 0.330709,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.346303
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.281492,
+            "bootstrap_std": 0.009889,
+            "ci_95_high": 0.300896,
+            "ci_95_low": 0.262961,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.28123
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.80367,
+            "bootstrap_std": 0.005031,
+            "ci_95_high": 0.813753,
+            "ci_95_low": 0.793836,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.803683
+          }
+        },
+        "calibration": "raw",
+        "continuous_features": [
+          "x",
+          "y",
+          "dist_to_goal",
+          "angle_to_goal",
+          "dx_past_only",
+          "dy_past_only",
+          "disp_len_past_only",
+          "has_past_disp",
+          "under_pressure"
+        ],
+        "n_continuous_features": 9,
+        "window_size": 8
+      },
+      "xgboost": {
+        "bootstrap_ci": {
+          "brier_score": {
+            "bootstrap_mean": 0.060295,
+            "bootstrap_std": 0.001944,
+            "ci_95_high": 0.063895,
+            "ci_95_low": 0.056509,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.060184
+          },
+          "ece": {
+            "bootstrap_mean": 0.002893,
+            "bootstrap_std": 0.001166,
+            "ci_95_high": 0.00549,
+            "ci_95_low": 0.00112,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.001562
+          },
+          "f1": {
+            "bootstrap_mean": 0.34676,
+            "bootstrap_std": 0.007802,
+            "ci_95_high": 0.36331,
+            "ci_95_low": 0.332274,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.346617
+          },
+          "pr_auc": {
+            "bootstrap_mean": 0.278644,
+            "bootstrap_std": 0.00961,
+            "ci_95_high": 0.299446,
+            "ci_95_low": 0.260514,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.278348
+          },
+          "roc_auc": {
+            "bootstrap_mean": 0.805283,
+            "bootstrap_std": 0.004874,
+            "ci_95_high": 0.814769,
+            "ci_95_low": 0.795063,
+            "n_valid_resamples": 1000,
+            "point_estimate": 0.805338
+          }
+        },
+        "calibration": "raw",
+        "n_features": 69
+      }
+    }
+  },
+  "seed": 42,
+  "task": "danger_10s"
+}
