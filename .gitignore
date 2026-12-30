@@ -1,0 +1,28 @@
+# Python build and cache artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Raw StatsBomb Open Data cache (keep only small manifests)
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/*manifest*.json
+
+# Experiment artifacts (keep only summary reports)
+artifacts/*
+!artifacts/.gitkeep
+!artifacts/phase1/
+artifacts/phase1/*
+!artifacts/phase1/.gitkeep
+!artifacts/phase1/*summary*.json
+!artifacts/phase1/*summary*.md
+!artifacts/phase1/*manifest*.json

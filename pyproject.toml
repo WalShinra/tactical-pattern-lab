@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68.0,<80.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tactical-pattern-lab"
+version = "0.1.0"
+description = "Applied ML and research engineering toolkit for football tactical sequence modeling on StatsBomb Open Data."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "Walid Benzineb" },
+]
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.6,<3.0",
+    "numpy>=1.26,<3.0",
+    "pandas>=2.2,<3.0",
+    "scikit-learn>=1.4,<2.0",
+    "xgboost>=2.0,<4.0",
+    "shap>=0.45,<1.0",
+    "requests>=2.31,<3.0",
+    "pyarrow>=15.0,<25.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<10.0",
+    "ruff>=0.4,<1.0",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
