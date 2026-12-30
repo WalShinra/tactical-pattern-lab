@@ -17,7 +17,14 @@ data/raw/*
 !data/raw/.gitkeep
 !data/raw/*manifest*.json
 
-# Experiment artifacts (keep only summary reports)
+# Cached tables and model weights (never commit heavy binaries)
+*.parquet
+*.pt
+*.pth
+*.ckpt
+*.zip
+
+# Experiment artifacts (keep only lightweight JSON/Markdown summary reports)
 artifacts/*
 !artifacts/.gitkeep
 !artifacts/phase1/
@@ -26,3 +33,16 @@ artifacts/phase1/*
 !artifacts/phase1/*summary*.json
 !artifacts/phase1/*summary*.md
 !artifacts/phase1/*manifest*.json
+!artifacts/phase2/
+artifacts/phase2/*
+!artifacts/phase2/.gitkeep
+!artifacts/phase2/*summary*.json
+!artifacts/phase2/*summary*.md
+!artifacts/phase2/*manifest*.json
+!artifacts/phase2/stp_team_profiles.json
+!artifacts/phase2/curated_replays.json
+
+# Top-level results/ folder is intentionally tracked in git for lightweight JSON summaries.
+!results/
+!results/**/*.json
+!results/**/*.md

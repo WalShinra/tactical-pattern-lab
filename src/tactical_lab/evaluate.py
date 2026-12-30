@@ -104,11 +104,15 @@ def select_best_f1_threshold(
     linear_grid = np.linspace(0.02, 0.95, grid_size)
     candidates = np.unique(np.concatenate([quantile_grid, linear_grid]))
 
+    y_pos = y_v == 1
+    total_pos = int(np.sum(y_pos))
     best_thr = 0.5
     best_f1 = -1.0
     for thr in candidates:
-        preds = (p_v >= thr).astype(np.int64)
-        score = float(f1_score(y_v, preds, zero_division=0))
+        pred_pos = p_v >= thr
+        tp = int(np.sum(pred_pos & y_pos))
+        denom = int(np.sum(pred_pos)) + total_pos
+        score = (2.0 * tp / denom) if denom > 0 else 0.0
         if score > best_f1:
             best_f1 = score
             best_thr = float(thr)
