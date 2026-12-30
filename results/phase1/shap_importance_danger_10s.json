@@ -1,0 +1,470 @@
+[
+  {
+    "feature": "cur_dist_to_goal",
+    "mean_abs_shap": 0.7492990624921054,
+    "rank": 1,
+    "std_abs_shap": 0.07524363308051644
+  },
+  {
+    "feature": "cur_x",
+    "mean_abs_shap": 0.20749280929793312,
+    "rank": 2,
+    "std_abs_shap": 0.08995218672046998
+  },
+  {
+    "feature": "cur_match_minute",
+    "mean_abs_shap": 0.11794758504895161,
+    "rank": 3,
+    "std_abs_shap": 0.012900687748337112
+  },
+  {
+    "feature": "cur_angle_to_goal",
+    "mean_abs_shap": 0.08868048121956089,
+    "rank": 4,
+    "std_abs_shap": 0.021655761470620812
+  },
+  {
+    "feature": "cur_goal_diff_at_t",
+    "mean_abs_shap": 0.06372682124277416,
+    "rank": 5,
+    "std_abs_shap": 0.020653325120853352
+  },
+  {
+    "feature": "cur_under_pressure",
+    "mean_abs_shap": 0.05871562277609482,
+    "rank": 6,
+    "std_abs_shap": 0.0064465898641280885
+  },
+  {
+    "feature": "win_dist_to_goal_change",
+    "mean_abs_shap": 0.0584154126199428,
+    "rank": 7,
+    "std_abs_shap": 0.008797829773058593
+  },
+  {
+    "feature": "win_x_max",
+    "mean_abs_shap": 0.05586389800138495,
+    "rank": 8,
+    "std_abs_shap": 0.02030114500073892
+  },
+  {
+    "feature": "past_dx_max",
+    "mean_abs_shap": 0.05249473949165804,
+    "rank": 9,
+    "std_abs_shap": 0.008407054156208038
+  },
+  {
+    "feature": "win_y_mean",
+    "mean_abs_shap": 0.05077439665211314,
+    "rank": 10,
+    "std_abs_shap": 0.011459380501333698
+  },
+  {
+    "feature": "win_net_progress_x",
+    "mean_abs_shap": 0.04792263680654214,
+    "rank": 11,
+    "std_abs_shap": 0.013526602061153598
+  },
+  {
+    "feature": "cur_pattern_from_counter",
+    "mean_abs_shap": 0.037288629676029084,
+    "rank": 12,
+    "std_abs_shap": 0.002015577298510138
+  },
+  {
+    "feature": "cur_poss_elapsed_sec",
+    "mean_abs_shap": 0.036017261115136354,
+    "rank": 13,
+    "std_abs_shap": 0.004663186651106858
+  },
+  {
+    "feature": "cur_type_ball_receipt",
+    "mean_abs_shap": 0.03329361446444527,
+    "rank": 14,
+    "std_abs_shap": 0.0051606002489061956
+  },
+  {
+    "feature": "win_max_delta_t",
+    "mean_abs_shap": 0.03254038928482696,
+    "rank": 15,
+    "std_abs_shap": 0.008066929426340607
+  },
+  {
+    "feature": "win_mean_delta_t",
+    "mean_abs_shap": 0.032205801372970376,
+    "rank": 16,
+    "std_abs_shap": 0.012142711019249247
+  },
+  {
+    "feature": "win_pressure_rate",
+    "mean_abs_shap": 0.031818564846404475,
+    "rank": 17,
+    "std_abs_shap": 0.014798641634516246
+  },
+  {
+    "feature": "win_count_carry",
+    "mean_abs_shap": 0.030699251047881987,
+    "rank": 18,
+    "std_abs_shap": 0.010089959781410647
+  },
+  {
+    "feature": "win_x_min",
+    "mean_abs_shap": 0.03053478705486523,
+    "rank": 19,
+    "std_abs_shap": 0.009817869073820222
+  },
+  {
+    "feature": "cur_delta_t",
+    "mean_abs_shap": 0.03046885777616808,
+    "rank": 20,
+    "std_abs_shap": 0.0021703813865338165
+  },
+  {
+    "feature": "win_count_ball_recovery",
+    "mean_abs_shap": 0.030349534123779453,
+    "rank": 21,
+    "std_abs_shap": 0.01352621646727089
+  },
+  {
+    "feature": "past_dx_mean",
+    "mean_abs_shap": 0.028174003848514262,
+    "rank": 22,
+    "std_abs_shap": 0.009873029042448068
+  },
+  {
+    "feature": "win_count_pass",
+    "mean_abs_shap": 0.025367068952714907,
+    "rank": 23,
+    "std_abs_shap": 0.01039410403935064
+  },
+  {
+    "feature": "cur_pattern_from_keeper",
+    "mean_abs_shap": 0.022601361038823965,
+    "rank": 24,
+    "std_abs_shap": 0.007288542634474132
+  },
+  {
+    "feature": "past_disp_len_max",
+    "mean_abs_shap": 0.022442461198513775,
+    "rank": 25,
+    "std_abs_shap": 0.0029232559925225264
+  },
+  {
+    "feature": "win_time_span_sec",
+    "mean_abs_shap": 0.01977681577536132,
+    "rank": 26,
+    "std_abs_shap": 0.007072222934595109
+  },
+  {
+    "feature": "cur_y",
+    "mean_abs_shap": 0.017192769983342803,
+    "rank": 27,
+    "std_abs_shap": 0.002086408651478122
+  },
+  {
+    "feature": "cur_pattern_regular_play",
+    "mean_abs_shap": 0.016196224103538406,
+    "rank": 28,
+    "std_abs_shap": 0.009709771879096992
+  },
+  {
+    "feature": "win_count_interception",
+    "mean_abs_shap": 0.01605984886541264,
+    "rank": 29,
+    "std_abs_shap": 0.004861041590837899
+  },
+  {
+    "feature": "win_x_mean",
+    "mean_abs_shap": 0.015407194182444803,
+    "rank": 30,
+    "std_abs_shap": 0.005002659419208372
+  },
+  {
+    "feature": "past_dy_sum",
+    "mean_abs_shap": 0.015165506675059077,
+    "rank": 31,
+    "std_abs_shap": 0.004241993240627303
+  },
+  {
+    "feature": "past_disp_len_mean",
+    "mean_abs_shap": 0.015135061109311935,
+    "rank": 32,
+    "std_abs_shap": 0.005303012300078475
+  },
+  {
+    "feature": "cur_type_miscontrol",
+    "mean_abs_shap": 0.013886400924436748,
+    "rank": 33,
+    "std_abs_shap": 0.0023345792549527267
+  },
+  {
+    "feature": "win_net_progress_y",
+    "mean_abs_shap": 0.013564030720683512,
+    "rank": 34,
+    "std_abs_shap": 0.006985627682594842
+  },
+  {
+    "feature": "win_tempo_events_per_sec",
+    "mean_abs_shap": 0.01342092354315264,
+    "rank": 35,
+    "std_abs_shap": 0.0036423143261040485
+  },
+  {
+    "feature": "cur_pattern_from_kick_off",
+    "mean_abs_shap": 0.013008961651617574,
+    "rank": 36,
+    "std_abs_shap": 0.009581626473816688
+  },
+  {
+    "feature": "past_dx_sum",
+    "mean_abs_shap": 0.012528434816023582,
+    "rank": 37,
+    "std_abs_shap": 0.00436486723778303
+  },
+  {
+    "feature": "cur_pattern_from_throw_in",
+    "mean_abs_shap": 0.010885712829660043,
+    "rank": 38,
+    "std_abs_shap": 0.0034763297927303937
+  },
+  {
+    "feature": "win_count_pressure",
+    "mean_abs_shap": 0.010447813922816022,
+    "rank": 39,
+    "std_abs_shap": 0.014149286990059186
+  },
+  {
+    "feature": "win_count_duel",
+    "mean_abs_shap": 0.00975858367447363,
+    "rank": 40,
+    "std_abs_shap": 0.004929482903168469
+  },
+  {
+    "feature": "cur_period",
+    "mean_abs_shap": 0.009548973905294406,
+    "rank": 41,
+    "std_abs_shap": 0.005361832557175326
+  },
+  {
+    "feature": "win_opponent_event_count",
+    "mean_abs_shap": 0.009143051376530638,
+    "rank": 42,
+    "std_abs_shap": 0.005942603136043451
+  },
+  {
+    "feature": "win_y_std",
+    "mean_abs_shap": 0.008935972969914292,
+    "rank": 43,
+    "std_abs_shap": 0.0012954138764335271
+  },
+  {
+    "feature": "cur_type_dispossessed",
+    "mean_abs_shap": 0.008712834342429414,
+    "rank": 44,
+    "std_abs_shap": 0.0009400909187759907
+  },
+  {
+    "feature": "cur_pattern_from_corner",
+    "mean_abs_shap": 0.008674068577474828,
+    "rank": 45,
+    "std_abs_shap": 0.0028198136967654023
+  },
+  {
+    "feature": "win_count_ball_receipt",
+    "mean_abs_shap": 0.008378125851173538,
+    "rank": 46,
+    "std_abs_shap": 0.005185267546528367
+  },
+  {
+    "feature": "cur_zone_4",
+    "mean_abs_shap": 0.008145585651196597,
+    "rank": 47,
+    "std_abs_shap": 0.006057389243820784
+  },
+  {
+    "feature": "win_x_std",
+    "mean_abs_shap": 0.007421747552324813,
+    "rank": 48,
+    "std_abs_shap": 0.0023637516205442534
+  },
+  {
+    "feature": "past_dy_abs_mean",
+    "mean_abs_shap": 0.007387666573283059,
+    "rank": 49,
+    "std_abs_shap": 0.002738411718051743
+  },
+  {
+    "feature": "past_disp_len_sum",
+    "mean_abs_shap": 0.006967007927596932,
+    "rank": 50,
+    "std_abs_shap": 0.0009980492767615902
+  },
+  {
+    "feature": "win_opponent_event_rate",
+    "mean_abs_shap": 0.006939454176284563,
+    "rank": 51,
+    "std_abs_shap": 0.0038020349603265094
+  },
+  {
+    "feature": "cur_pattern_from_free_kick",
+    "mean_abs_shap": 0.0055730710224575885,
+    "rank": 52,
+    "std_abs_shap": 0.0035378260813926058
+  },
+  {
+    "feature": "cur_type_carry",
+    "mean_abs_shap": 0.005394044873170788,
+    "rank": 53,
+    "std_abs_shap": 0.0029251125470778016
+  },
+  {
+    "feature": "win_count_dribble",
+    "mean_abs_shap": 0.0049952293422044014,
+    "rank": 54,
+    "std_abs_shap": 0.0037114498619738277
+  },
+  {
+    "feature": "win_count_foul_won",
+    "mean_abs_shap": 0.004097784607700305,
+    "rank": 55,
+    "std_abs_shap": 0.002089548318975415
+  },
+  {
+    "feature": "past_forward_disp_count",
+    "mean_abs_shap": 0.003991161225275391,
+    "rank": 56,
+    "std_abs_shap": 0.001927929901468315
+  },
+  {
+    "feature": "cur_pattern_from_goal_kick",
+    "mean_abs_shap": 0.0035504105090240047,
+    "rank": 57,
+    "std_abs_shap": 0.0014446093327565232
+  },
+  {
+    "feature": "cur_type_other",
+    "mean_abs_shap": 0.0028993211785913442,
+    "rank": 58,
+    "std_abs_shap": 0.000889075778831577
+  },
+  {
+    "feature": "cur_type_pass",
+    "mean_abs_shap": 0.0024208566394376247,
+    "rank": 59,
+    "std_abs_shap": 0.0028291857400301853
+  },
+  {
+    "feature": "cur_zone_2",
+    "mean_abs_shap": 0.0019459773437349212,
+    "rank": 60,
+    "std_abs_shap": 0.0020439354383236115
+  },
+  {
+    "feature": "win_count_foul_committed",
+    "mean_abs_shap": 0.0018295332256733673,
+    "rank": 61,
+    "std_abs_shap": 0.000664843683091101
+  },
+  {
+    "feature": "cur_zone_5",
+    "mean_abs_shap": 0.0016705756385268615,
+    "rank": 62,
+    "std_abs_shap": 0.0015298411662895439
+  },
+  {
+    "feature": "cur_zone_3",
+    "mean_abs_shap": 0.001577186875978805,
+    "rank": 63,
+    "std_abs_shap": 0.0020554263228617898
+  },
+  {
+    "feature": "cur_type_duel",
+    "mean_abs_shap": 0.0015561650241546886,
+    "rank": 64,
+    "std_abs_shap": 0.0009391841387818275
+  },
+  {
+    "feature": "win_count_clearance",
+    "mean_abs_shap": 0.0014170568660309072,
+    "rank": 65,
+    "std_abs_shap": 0.0010217806232620211
+  },
+  {
+    "feature": "win_len",
+    "mean_abs_shap": 0.0011521233359031613,
+    "rank": 66,
+    "std_abs_shap": 0.0007727713039871112
+  },
+  {
+    "feature": "cur_pattern_other",
+    "mean_abs_shap": 0.0008149601972370874,
+    "rank": 67,
+    "std_abs_shap": 0.0014341139159163437
+  },
+  {
+    "feature": "cur_type_dribble",
+    "mean_abs_shap": 0.0005772738265859516,
+    "rank": 68,
+    "std_abs_shap": 0.00022188889988485243
+  },
+  {
+    "feature": "cur_type_ball_recovery",
+    "mean_abs_shap": 0.0005031996918800359,
+    "rank": 69,
+    "std_abs_shap": 0.00039720146575123377
+  },
+  {
+    "feature": "cur_zone_6",
+    "mean_abs_shap": 0.00047624286037043927,
+    "rank": 70,
+    "std_abs_shap": 0.0005092277934521614
+  },
+  {
+    "feature": "cur_zone_7",
+    "mean_abs_shap": 0.00043760508594750723,
+    "rank": 71,
+    "std_abs_shap": 0.0006732257379166286
+  },
+  {
+    "feature": "past_disp_count",
+    "mean_abs_shap": 0.00043501595290999827,
+    "rank": 72,
+    "std_abs_shap": 0.00029116187219283793
+  },
+  {
+    "feature": "win_past_len",
+    "mean_abs_shap": 0.00034215490382048303,
+    "rank": 73,
+    "std_abs_shap": 0.0007650816237775024
+  },
+  {
+    "feature": "cur_zone_8",
+    "mean_abs_shap": 0.00033996256993523277,
+    "rank": 74,
+    "std_abs_shap": 0.0004263560116302091
+  },
+  {
+    "feature": "cur_zone_0",
+    "mean_abs_shap": 0.00017757054596513627,
+    "rank": 75,
+    "std_abs_shap": 0.00039705981157979567
+  },
+  {
+    "feature": "cur_zone_1",
+    "mean_abs_shap": 7.367337910873175e-05,
+    "rank": 76,
+    "std_abs_shap": 0.00013182722404915087
+  },
+  {
+    "feature": "cur_type_interception",
+    "mean_abs_shap": 0.0,
+    "rank": 77,
+    "std_abs_shap": 0.0
+  },
+  {
+    "feature": "cur_type_clearance",
+    "mean_abs_shap": 0.0,
+    "rank": 78,
+    "std_abs_shap": 0.0
+  }
+]

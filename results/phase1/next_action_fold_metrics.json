@@ -1,0 +1,218 @@
+{
+  "last_state_spatial": [
+    {
+      "accuracy": 0.485324,
+      "fold": 0,
+      "log_loss": 0.926996,
+      "macro_f1": 0.216689,
+      "n_test": 22383,
+      "n_train": 87047,
+      "per_class_f1": {
+        "Carry": 0.131681,
+        "Pass": 0.643471,
+        "Shot": 0.091603,
+        "Turnover": 0.0
+      }
+    },
+    {
+      "accuracy": 0.48039,
+      "fold": 1,
+      "log_loss": 0.922033,
+      "macro_f1": 0.228975,
+      "n_test": 23712,
+      "n_train": 85718,
+      "per_class_f1": {
+        "Carry": 0.133026,
+        "Pass": 0.637711,
+        "Shot": 0.145161,
+        "Turnover": 0.0
+      }
+    },
+    {
+      "accuracy": 0.485863,
+      "fold": 2,
+      "log_loss": 0.93727,
+      "macro_f1": 0.225832,
+      "n_test": 22352,
+      "n_train": 87078,
+      "per_class_f1": {
+        "Carry": 0.154704,
+        "Pass": 0.640322,
+        "Shot": 0.108303,
+        "Turnover": 0.0
+      }
+    },
+    {
+      "accuracy": 0.483984,
+      "fold": 3,
+      "log_loss": 0.946885,
+      "macro_f1": 0.226414,
+      "n_test": 20761,
+      "n_train": 88669,
+      "per_class_f1": {
+        "Carry": 0.143778,
+        "Pass": 0.641736,
+        "Shot": 0.120141,
+        "Turnover": 0.0
+      }
+    },
+    {
+      "accuracy": 0.490308,
+      "fold": 4,
+      "log_loss": 0.934391,
+      "macro_f1": 0.23482,
+      "n_test": 20222,
+      "n_train": 89208,
+      "per_class_f1": {
+        "Carry": 0.17416,
+        "Pass": 0.642045,
+        "Shot": 0.123077,
+        "Turnover": 0.0
+      }
+    }
+  ],
+  "logistic_k8": [
+    {
+      "accuracy": 0.836036,
+      "fold": 0,
+      "log_loss": 0.498275,
+      "macro_f1": 0.487429,
+      "n_test": 22383,
+      "n_train": 87047,
+      "per_class_f1": {
+        "Carry": 0.861147,
+        "Pass": 0.891856,
+        "Shot": 0.132296,
+        "Turnover": 0.064419
+      }
+    },
+    {
+      "accuracy": 0.85016,
+      "fold": 1,
+      "log_loss": 0.466729,
+      "macro_f1": 0.486764,
+      "n_test": 23712,
+      "n_train": 85718,
+      "per_class_f1": {
+        "Carry": 0.87701,
+        "Pass": 0.901751,
+        "Shot": 0.101266,
+        "Turnover": 0.067028
+      }
+    },
+    {
+      "accuracy": 0.834556,
+      "fold": 2,
+      "log_loss": 0.497339,
+      "macro_f1": 0.476579,
+      "n_test": 22352,
+      "n_train": 87078,
+      "per_class_f1": {
+        "Carry": 0.860074,
+        "Pass": 0.892571,
+        "Shot": 0.09375,
+        "Turnover": 0.059921
+      }
+    },
+    {
+      "accuracy": 0.823852,
+      "fold": 3,
+      "log_loss": 0.523259,
+      "macro_f1": 0.498351,
+      "n_test": 20761,
+      "n_train": 88669,
+      "per_class_f1": {
+        "Carry": 0.851782,
+        "Pass": 0.885632,
+        "Shot": 0.168421,
+        "Turnover": 0.087571
+      }
+    },
+    {
+      "accuracy": 0.834833,
+      "fold": 4,
+      "log_loss": 0.500661,
+      "macro_f1": 0.485397,
+      "n_test": 20222,
+      "n_train": 89208,
+      "per_class_f1": {
+        "Carry": 0.858863,
+        "Pass": 0.894063,
+        "Shot": 0.112782,
+        "Turnover": 0.075881
+      }
+    }
+  ],
+  "xgboost_k8": [
+    {
+      "accuracy": 0.842112,
+      "fold": 0,
+      "log_loss": 0.464764,
+      "macro_f1": 0.523236,
+      "n_test": 22383,
+      "n_train": 87047,
+      "per_class_f1": {
+        "Carry": 0.867923,
+        "Pass": 0.892456,
+        "Shot": 0.134831,
+        "Turnover": 0.197732
+      }
+    },
+    {
+      "accuracy": 0.855263,
+      "fold": 1,
+      "log_loss": 0.43751,
+      "macro_f1": 0.516471,
+      "n_test": 23712,
+      "n_train": 85718,
+      "per_class_f1": {
+        "Carry": 0.88264,
+        "Pass": 0.902794,
+        "Shot": 0.108787,
+        "Turnover": 0.171662
+      }
+    },
+    {
+      "accuracy": 0.841893,
+      "fold": 2,
+      "log_loss": 0.46484,
+      "macro_f1": 0.514047,
+      "n_test": 22352,
+      "n_train": 87078,
+      "per_class_f1": {
+        "Carry": 0.867769,
+        "Pass": 0.893059,
+        "Shot": 0.113208,
+        "Turnover": 0.182153
+      }
+    },
+    {
+      "accuracy": 0.829151,
+      "fold": 3,
+      "log_loss": 0.491805,
+      "macro_f1": 0.513576,
+      "n_test": 20761,
+      "n_train": 88669,
+      "per_class_f1": {
+        "Carry": 0.858612,
+        "Pass": 0.886372,
+        "Shot": 0.135714,
+        "Turnover": 0.173608
+      }
+    },
+    {
+      "accuracy": 0.84057,
+      "fold": 4,
+      "log_loss": 0.468024,
+      "macro_f1": 0.514702,
+      "n_test": 20222,
+      "n_train": 89208,
+      "per_class_f1": {
+        "Carry": 0.86542,
+        "Pass": 0.894907,
+        "Shot": 0.133333,
+        "Turnover": 0.165147
+      }
+    }
+  ]
+}

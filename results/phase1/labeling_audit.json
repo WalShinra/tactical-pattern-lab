@@ -1,0 +1,97 @@
+{
+  "danger_audit": {
+    "eligible_samples": 177854,
+    "excluded_already_in_penalty_box": 5641,
+    "excluded_already_shot": 1438,
+    "excluded_non_ball_in_play": 5399,
+    "excluded_opponent_event": 37507,
+    "excluded_penalty_shootout_period": 106,
+    "excluded_right_censored": 410,
+    "excluded_set_piece_restart": 6282,
+    "negative_samples": 164713,
+    "positive_samples": 13141,
+    "total_events": 234637
+  },
+  "danger_distribution": {
+    "negative": 164713,
+    "positive": 13141,
+    "positive_rate": 0.073886,
+    "total": 177854
+  },
+  "next_action_audit": {
+    "class_Carry": 46381,
+    "class_Pass": 52880,
+    "class_Shot": 1087,
+    "class_Turnover": 9082,
+    "excluded_foul_won": 1267,
+    "excluded_stoppage": 1432,
+    "ineligible_non_decision_event": 78632,
+    "ineligible_opponent_event": 37507,
+    "ineligible_penalty_shootout": 106,
+    "ineligible_set_piece_restart": 6263,
+    "labeled_samples": 109430,
+    "total_events": 234637
+  },
+  "next_action_distribution": {
+    "counts": {
+      "Carry": 46381,
+      "Pass": 52880,
+      "Shot": 1087,
+      "Turnover": 9082
+    },
+    "proportions": {
+      "Carry": 0.423842,
+      "Pass": 0.483231,
+      "Shot": 0.009933,
+      "Turnover": 0.082994
+    },
+    "total": 109430
+  },
+  "transition_matrix": {
+    "Carry": {
+      "counts": {
+        "Carry": 979,
+        "Pass": 46090,
+        "Shot": 644,
+        "Turnover": 2739
+      },
+      "proportions": {
+        "Carry": 0.019405,
+        "Pass": 0.913542,
+        "Shot": 0.012765,
+        "Turnover": 0.054289
+      },
+      "total": 50452
+    },
+    "Dribble": {
+      "counts": {
+        "Carry": 966,
+        "Pass": 59,
+        "Shot": 5,
+        "Turnover": 426
+      },
+      "proportions": {
+        "Carry": 0.663462,
+        "Pass": 0.040522,
+        "Shot": 0.003434,
+        "Turnover": 0.292582
+      },
+      "total": 1456
+    },
+    "Pass": {
+      "counts": {
+        "Carry": 44436,
+        "Pass": 6731,
+        "Shot": 438,
+        "Turnover": 5917
+      },
+      "proportions": {
+        "Carry": 0.772504,
+        "Pass": 0.117016,
+        "Shot": 0.007614,
+        "Turnover": 0.102865
+      },
+      "total": 57522
+    }
+  }
+}

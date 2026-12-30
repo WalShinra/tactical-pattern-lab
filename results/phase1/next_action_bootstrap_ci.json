@@ -1,0 +1,80 @@
+{
+  "last_state_spatial": {
+    "accuracy": {
+      "bootstrap_mean": 0.485004,
+      "bootstrap_std": 0.001668,
+      "ci_95_high": 0.488251,
+      "ci_95_low": 0.481788,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.485032
+    },
+    "log_loss": {
+      "bootstrap_mean": 0.933317,
+      "bootstrap_std": 0.003847,
+      "ci_95_high": 0.941198,
+      "ci_95_low": 0.926242,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.933159
+    },
+    "macro_f1": {
+      "bootstrap_mean": 0.226337,
+      "bootstrap_std": 0.003134,
+      "ci_95_high": 0.232462,
+      "ci_95_low": 0.220298,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.226315
+    }
+  },
+  "logistic_k8": {
+    "accuracy": {
+      "bootstrap_mean": 0.836105,
+      "bootstrap_std": 0.003549,
+      "ci_95_high": 0.842933,
+      "ci_95_low": 0.828642,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.836261
+    },
+    "log_loss": {
+      "bootstrap_mean": 0.496755,
+      "bootstrap_std": 0.007626,
+      "ci_95_high": 0.512384,
+      "ci_95_low": 0.482698,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.496429
+    },
+    "macro_f1": {
+      "bootstrap_mean": 0.487504,
+      "bootstrap_std": 0.003127,
+      "ci_95_high": 0.493264,
+      "ci_95_low": 0.481222,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.487405
+    }
+  },
+  "xgboost_k8": {
+    "accuracy": {
+      "bootstrap_mean": 0.842031,
+      "bootstrap_std": 0.003386,
+      "ci_95_high": 0.848375,
+      "ci_95_low": 0.83488,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.842173
+    },
+    "log_loss": {
+      "bootstrap_mean": 0.46488,
+      "bootstrap_std": 0.007095,
+      "ci_95_high": 0.479522,
+      "ci_95_low": 0.451523,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.464607
+    },
+    "macro_f1": {
+      "bootstrap_mean": 0.516885,
+      "bootstrap_std": 0.00369,
+      "ci_95_high": 0.524421,
+      "ci_95_low": 0.509728,
+      "n_valid_resamples": 1000,
+      "point_estimate": 0.516721
+    }
+  }
+}
