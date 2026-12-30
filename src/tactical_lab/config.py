@@ -111,3 +111,44 @@ class Phase2Config(BaseModel):
     curated_replay_count: int = Field(default=20, ge=1)
     occlusion_max_sequences: int = Field(default=1000, ge=1)
     request_timeout_seconds: float = Field(default=30.0, gt=0.0)
+
+
+class Phase3Config(BaseModel):
+    """Configuration for Phase 3 frozen-model generalization and Euro 2024 transfer."""
+
+    raw_data_dir: Path = Field(default=Path("data/raw/statsbomb"))
+    artifacts_dir: Path = Field(default=Path("artifacts/phase3"))
+    statsbomb_base_url: str = Field(default=STATSBOMB_OPEN_DATA_BASE_URL)
+    window_size: int = Field(default=8, ge=1, le=32)
+    danger_horizon_seconds: float = Field(default=10.0, gt=0.0)
+    internal_val_fraction: float = Field(default=0.2, gt=0.05, lt=0.5)
+    split_seed: int = Field(default=42)
+    lto_seed: int = Field(default=42)
+    seeds: list[int] = Field(default_factory=lambda: [42, 43, 44, 45, 46])
+    ece_bins: int = Field(default=10, ge=2, le=50)
+    bootstrap_resamples: int = Field(default=1000, ge=10)
+    calibration_methods: list[Literal["raw", "platt"]] = Field(
+        default_factory=lambda: ["raw", "platt"]
+    )
+    # Frozen Phase 2 sequence model hyperparameters (zero retuning in Phase 3).
+    batch_size: int = Field(default=512, ge=8)
+    max_epochs: int = Field(default=25, ge=1)
+    early_stopping_patience: int = Field(default=5, ge=1)
+    learning_rate: float = Field(default=1e-3, gt=0.0)
+    weight_decay: float = Field(default=1e-2, ge=0.0)
+    dropout: float = Field(default=0.15, ge=0.0, lt=0.9)
+    d_model: int = Field(default=64, ge=8)
+    nhead: int = Field(default=4, ge=1)
+    dim_feedforward: int = Field(default=128, ge=16)
+    num_transformer_layers: int = Field(default=2, ge=1)
+    cnn_channels: int = Field(default=64, ge=8)
+    cnn_kernel_size: int = Field(default=3, ge=2)
+    cnn_dilations: tuple[int, ...] = Field(default=(1, 2, 4))
+    use_amp: bool = Field(default=True)
+    num_workers: int = Field(default=0, ge=0)
+    # Frozen Phase 1 tabular model hyperparameters (zero retuning in Phase 3).
+    xgb_n_estimators: int = Field(default=250, ge=10)
+    xgb_n_jobs: int = Field(default=4, ge=1)
+    curated_replay_count: int = Field(default=10, ge=1)
+    request_timeout_seconds: float = Field(default=30.0, gt=0.0)
+

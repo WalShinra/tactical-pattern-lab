@@ -1,6 +1,6 @@
 # tactical-pattern-lab
 
-`tactical_lab` is a Python applied ML and research engineering package implementing Phase 1 (classical baselines) and Phase 2 (PyTorch sequential deep learning models) of TacticalPatternLab on official StatsBomb Open Data.
+`tactical_lab` is a Python applied ML and research engineering package implementing Phase 1 (classical baselines), Phase 2 (PyTorch sequential deep learning models), and Phase 3 (frozen-model generalization via Leave-Teams-Out and external transfer to UEFA Euro 2024) of TacticalPatternLab on official StatsBomb Open Data.
 
 ## Scope
 
@@ -22,12 +22,17 @@
 4. Four controlled ablations on the same Group 5-Fold split comparing XGBoost and the best sequence model side by side: `no_pressure`, `k1_no_history`, `no_spatial`, and `no_tempo_score`.
 5. Faithful event-level occlusion for `SmallCausalTransformer`, strict same-possession Sequential Threat Progression (`STP_t = p_hat_t - p_hat_{t-1}`) aggregated by action type (`Pass`, `Carry`, `Recovery`, `Transition`) and by team, and export of 20 curated real Qatar 2022 possession replays (`artifacts/phase2/curated_replays.json`).
 
+### Phase 3 (Frozen-Model Generalization: Leave-Teams-Out and UEFA Euro 2024 Transfer)
+1. **Multi-Group Leave-Teams-Out on FIFA World Cup 2022** (`src/tactical_lab/phase3.py`): Evaluates all 5 frozen model families (`last_state_spatial`, `logistic_k8`, `xgboost_k8`, `temporal_cnn_1d`, `small_causal_transformer`) across the 4 documented disjoint team groups (`group_AB`, `group_CD`, `group_EF`, `group_GH`). All matches involving any held-out test team (in possession or as opponent) are strictly excluded from training and internal validation. Scalers, Platt calibration (with raw vs Platt comparison), early stopping, and F1 thresholds are fitted strictly on an internal match-grouped validation split inside each group's training matches. Reports per-group metrics, 4-group mean +/- std, and pooled match-level bootstrap 95% CIs (`B=1,000`).
+2. **External Cross-Competition Transfer to UEFA Euro 2024**: Audits all 51 Euro 2024 matches with the identical pre-training audit pipeline (`artifacts/phase3/euro2024_audit.json`), trains all 5 frozen models exclusively on FIFA World Cup 2022 (with 5 seeds and 5-seed ensembles for `TemporalCNN1D` and `SmallCausalTransformer`), and evaluates directly on Euro 2024 with zero retuning, zero scaler fitting, zero calibration fitting, and zero threshold selection on test data.
+3. **Team Overlap Stratification, STP, and Curated Replays**: Explicitly documents team overlap between WC 2022 and Euro 2024, reports a stratified Euro 2024 breakdown comparing events from teams that appeared in WC 2022 vs teams absent from WC 2022, computes same-possession Euro 2024 STP (`artifacts/phase3/euro2024_stp_team_profiles.json`), exports 10 curated real Euro 2024 sequences with probabilities, STP, and Transformer event occlusion (`artifacts/phase3/euro2024_curated_replays.json`), and writes `artifacts/phase3/phase3_manifest.json` recording SHA-256 hashes of all 64 WC 2022 + 51 Euro 2024 match files.
+
 ## Data Policy
 
 All experiments use 100% real public event data from official StatsBomb Open Data (`statsbomb/open-data` on GitHub). No synthetic or simulated match datasets are generated.
 
-- **FIFA World Cup 2022 (Qatar)**: `competition_id=43`, `season_id=106` (64 matches). Used for Phase 1 and Phase 2 development and 5-fold match-grouped CV.
-- **UEFA Euro 2024**: `competition_id=55`, `season_id=282` (51 matches). Reserved strictly for Phase 3 external transfer evaluation; never touched in Phase 1 or Phase 2.
+- **FIFA World Cup 2022 (Qatar)**: `competition_id=43`, `season_id=106` (64 matches). Used for Phase 1 and Phase 2 development, 5-fold match-grouped CV, Phase 3 Leave-Teams-Out, and frozen-model training for Euro 2024 transfer.
+- **UEFA Euro 2024**: `competition_id=55`, `season_id=282` (51 matches). Used strictly as a zero-tuning external transfer test set in Phase 3; never touched during Phase 1 or Phase 2 development.
 
 ## Repository Layout
 
@@ -50,14 +55,17 @@ tactical-pattern-lab/
 │   ├── sequence_data.py
 │   ├── models_sequence.py
 │   ├── explain.py
-│   └── phase2.py
+│   ├── phase2.py
+│   └── phase3.py
 ├── scripts/
 │   ├── download_data.py
 │   ├── run_phase1.py
-│   └── run_phase2.py
+│   ├── run_phase2.py
+│   └── run_phase3.py
 ├── notebooks/
 │   ├── train_phase1_colab.ipynb
-│   └── train_phase2_colab.ipynb
+│   ├── train_phase2_colab.ipynb
+│   └── train_phase3_colab.ipynb
 ├── tests/
 ├── results/
 ├── data/raw/
@@ -76,7 +84,7 @@ Core and developer dependencies (lightweight CPU CI install):
 pip install -e ".[dev]"
 ```
 
-With PyTorch for Phase 2 sequence modeling:
+With PyTorch for Phase 2 and Phase 3 sequence modeling:
 
 ```bash
 pip install -e ".[dev,deep]"
@@ -84,10 +92,10 @@ pip install -e ".[dev,deep]"
 
 ## Local Usage
 
-Download official StatsBomb Open Data for FIFA World Cup 2022:
+Download official StatsBomb Open Data for FIFA World Cup 2022 and UEFA Euro 2024:
 
 ```bash
-python scripts/download_data.py --dataset wc2022
+python scripts/download_data.py --dataset all
 ```
 
 Run Phase 1 (audit, labeling, causal features, classical baselines, calibration, SHAP, bootstrap):
@@ -102,6 +110,12 @@ Run Phase 2 (5-fold x 5-seed sequence models, calibration, 4 ablations, occlusio
 python scripts/run_phase2.py --download --seeds 42 43 44 45 46 --bootstrap-resamples 1000
 ```
 
+Run Phase 3 (4-group LTO on WC 2022 + zero-tuning external transfer to UEFA Euro 2024):
+
+```bash
+python scripts/run_phase3.py --download --seeds 42 43 44 45 46 --bootstrap-resamples 1000
+```
+
 Run linting and unit tests:
 
 ```bash
@@ -113,6 +127,7 @@ pytest
 
 - **Phase 1**: Open `notebooks/train_phase1_colab.ipynb` in Google Colab and run all cells.
 - **Phase 2 (GPU)**: Open `notebooks/train_phase2_colab.ipynb` in Google Colab with a GPU runtime (e.g. T4). The notebook clones the repository, installs `.[deep]`, verifies CUDA GPU availability, runs `pytest`, caches FIFA World Cup 2022, executes the full Phase 2 benchmark and ablations, prints comparison tables, and downloads `phase2_artifacts.zip`.
+- **Phase 3 (GPU)**: Open `notebooks/train_phase3_colab.ipynb` in Google Colab with a GPU runtime (e.g. T4). The notebook clones the repository, installs `.[deep]`, verifies CUDA GPU availability, runs `pytest`, downloads WC 2022 (64 matches) and Euro 2024 (51 matches), runs 4-group LTO and zero-tuning Euro 2024 transfer, prints summary tables, downloads `phase3_artifacts.zip`, and provides an optional final cell to unassign the GPU cleanly after download.
 
 ## License
 

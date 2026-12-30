@@ -6,9 +6,10 @@ from tactical_lab.config import (
     DatasetSpec,
     Phase1Config,
     Phase2Config,
+    Phase3Config,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",
@@ -16,5 +17,6 @@ __all__ = [
     "EURO_2024_SPEC",
     "Phase1Config",
     "Phase2Config",
+    "Phase3Config",
     "WC_2022_SPEC",
 ]

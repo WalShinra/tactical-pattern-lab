@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tactical-pattern-lab"
-version = "0.2.0"
+version = "0.3.0"
 description = "Applied ML and research engineering toolkit for football tactical sequence modeling on StatsBomb Open Data."
 readme = "README.md"
 license = { text = "MIT" }

@@ -42,6 +42,22 @@ PRIORITY_QATAR_MATCHUPS: tuple[frozenset[str], ...] = (
     frozenset({"England", "Senegal"}),
 )
 
+# Priority UEFA Euro 2024 pairings for external-transfer curated replay selection.
+PRIORITY_EURO2024_MATCHUPS: tuple[frozenset[str], ...] = (
+    frozenset({"Spain", "England"}),
+    frozenset({"Spain", "France"}),
+    frozenset({"Netherlands", "England"}),
+    frozenset({"Spain", "Germany"}),
+    frozenset({"Portugal", "France"}),
+    frozenset({"England", "Switzerland"}),
+    frozenset({"Netherlands", "Turkey"}),
+    frozenset({"Spain", "Italy"}),
+    frozenset({"Austria", "Netherlands"}),
+    frozenset({"Spain", "Georgia"}),
+    frozenset({"Germany", "Denmark"}),
+    frozenset({"France", "Belgium"}),
+)
+
 _TOKEN_ID_TO_EVENT_TYPE: dict[int, str] = {
     idx + 1: name for idx, name in enumerate(CURRENT_EVENT_TYPES)
 }
@@ -564,15 +580,22 @@ def export_curated_replays(
     count: int = 20,
     use_amp: bool = True,
     device: str | None = None,
+    priority_matchups: tuple[frozenset[str], ...] | None = None,
+    max_per_priority_match: int = 2,
+    evaluation_regime: str = "oof_group_5fold",
 ) -> list[dict[str, Any]]:
-    """Export curated Qatar 2022 possessions with OOF probabilities, STP, and occlusion.
+    """Export curated possessions with probabilities, STP, and Transformer event occlusion.
 
-    Every sequence is evaluated strictly using the Transformer model, scaler, and calibrator
-    from the cross-validation fold where that match belonged to the held-out test set.
+    Every sequence is evaluated strictly using the held-out Transformer model, scaler, and
+    calibrator mapped for that match_id (either out-of-fold CV or frozen external transfer).
     """
     if stp_df.empty or matches_df.empty:
         write_json([], output_path)
         return []
+
+    active_priorities = (
+        priority_matchups if priority_matchups is not None else PRIORITY_QATAR_MATCHUPS
+    )
 
     # Build match metadata lookup.
     match_meta_map: dict[int, dict[str, Any]] = {}
@@ -591,8 +614,8 @@ def export_curated_replays(
             "match_date": str(row.match_date) if pd.notna(row.match_date) else None,
         }
         pair = frozenset({home, away})
-        if pair in PRIORITY_QATAR_MATCHUPS:
-            match_priority[mid] = PRIORITY_QATAR_MATCHUPS.index(pair)
+        if pair in active_priorities:
+            match_priority[mid] = active_priorities.index(pair)
         else:
             match_priority[mid] = 1000
 
@@ -639,7 +662,7 @@ def export_curated_replays(
         if len(selected) >= count:
             break
         mid = cand["match_id"]
-        max_per_match = 2 if cand["priority_rank"] < 1000 else 1
+        max_per_match = max_per_priority_match if cand["priority_rank"] < 1000 else 1
         if per_match_used.get(mid, 0) >= max_per_match:
             continue
         selected.append(cand)
@@ -815,6 +838,7 @@ def export_curated_replays(
         replays.append(
             {
                 "replay_id": replay_idx,
+                "evaluation_regime": evaluation_regime,
                 "oof_test_fold": int(fold_id),
                 "match": match_meta_map[mid],
                 "period": period,

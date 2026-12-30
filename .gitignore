@@ -41,6 +41,15 @@ artifacts/phase2/*
 !artifacts/phase2/*manifest*.json
 !artifacts/phase2/stp_team_profiles.json
 !artifacts/phase2/curated_replays.json
+!artifacts/phase3/
+artifacts/phase3/*
+!artifacts/phase3/.gitkeep
+!artifacts/phase3/*summary*.json
+!artifacts/phase3/*summary*.md
+!artifacts/phase3/*manifest*.json
+!artifacts/phase3/euro2024_audit.json
+!artifacts/phase3/euro2024_stp_team_profiles.json
+!artifacts/phase3/euro2024_curated_replays.json
 
 # Top-level results/ folder is intentionally tracked in git for lightweight JSON summaries.
 !results/

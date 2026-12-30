@@ -388,15 +388,17 @@ def load_match_events(
     return parse_match_events(raw_events, match_id=int(match_id), canonicalize=canonicalize)
 
 
-def load_phase1_matches_and_events(
+def load_dataset_matches_and_events(
+    spec: DatasetSpec,
     raw_data_dir: Path,
+    allow_external_test: bool = False,
     max_matches: int | None = None,
 ) -> tuple[pd.DataFrame, dict[int, pd.DataFrame]]:
-    """Load FIFA World Cup 2022 matches and canonicalized event tables for Phase 1."""
+    """Load matches metadata and canonicalized event tables for a StatsBomb dataset."""
     matches_df = load_matches_metadata(
-        WC_2022_SPEC,
+        spec,
         raw_data_dir=raw_data_dir,
-        allow_external_test=False,
+        allow_external_test=allow_external_test,
     )
     if max_matches is not None:
         matches_df = matches_df.head(max_matches).reset_index(drop=True)
@@ -409,6 +411,32 @@ def load_phase1_matches_and_events(
             canonicalize=True,
         )
     return matches_df, events_by_match
+
+
+def load_phase1_matches_and_events(
+    raw_data_dir: Path,
+    max_matches: int | None = None,
+) -> tuple[pd.DataFrame, dict[int, pd.DataFrame]]:
+    """Load FIFA World Cup 2022 matches and canonicalized event tables for Phase 1."""
+    return load_dataset_matches_and_events(
+        spec=WC_2022_SPEC,
+        raw_data_dir=raw_data_dir,
+        allow_external_test=False,
+        max_matches=max_matches,
+    )
+
+
+def load_euro2024_matches_and_events(
+    raw_data_dir: Path,
+    max_matches: int | None = None,
+) -> tuple[pd.DataFrame, dict[int, pd.DataFrame]]:
+    """Load UEFA Euro 2024 matches and canonicalized event tables for Phase 3 external transfer."""
+    return load_dataset_matches_and_events(
+        spec=EURO_2024_SPEC,
+        raw_data_dir=raw_data_dir,
+        allow_external_test=True,
+        max_matches=max_matches,
+    )
 
 
 def verify_statsbomb_orientation(events_df: pd.DataFrame) -> dict[str, Any]:

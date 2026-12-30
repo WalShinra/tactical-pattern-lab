@@ -215,3 +215,114 @@ def generate_leave_teams_out_splits(
         )
 
     return splits
+
+
+def split_internal_match_validation(
+    match_ids: list[int] | tuple[int, ...] | np.ndarray,
+    internal_val_fraction: float = 0.2,
+    random_seed: int = 42,
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """Carve a deterministic match-grouped (fit, val) split from a training match pool.
+
+    Guarantees disjoint fit_match_ids and val_match_ids whose union equals unique match_ids.
+    """
+    unique_ids = sorted({int(m) for m in match_ids})
+    if len(unique_ids) < 2:
+        raise ValueError(
+            f"Need at least 2 distinct matches to carve an internal validation split, "
+            f"got {len(unique_ids)}."
+        )
+
+    rng = np.random.default_rng(random_seed)
+    perm = rng.permutation(np.array(unique_ids, dtype=np.int64))
+    n_val = max(1, int(round(len(unique_ids) * internal_val_fraction)))
+    if n_val >= len(unique_ids):
+        n_val = len(unique_ids) - 1
+
+    val_ids = tuple(sorted(int(m) for m in perm[:n_val]))
+    fit_ids = tuple(sorted(int(m) for m in perm[n_val:]))
+
+    assert set(fit_ids).isdisjoint(val_ids)
+    assert (set(fit_ids) | set(val_ids)) == set(unique_ids)
+    return fit_ids, val_ids
+
+
+def verify_lto_split_zero_team_leakage(
+    split: LeaveTeamsOutSplit,
+    matches_df: pd.DataFrame,
+    *,
+    fit_match_ids: tuple[int, ...] | list[int] | None = None,
+    val_match_ids: tuple[int, ...] | list[int] | None = None,
+    events_by_match: dict[int, pd.DataFrame] | None = None,
+) -> None:
+    """Assert zero team overlap between held-out test teams and all training/validation data.
+
+    Checks match metadata (home_team_name and away_team_name) and, when events_by_match is
+    provided, inspects every raw event (both possession_team_name and acting team_name) so
+    no held-out test team appears either in possession or as opponent in fit or val matches.
+    """
+    test_teams = set(split.test_teams)
+    train_set = set(split.train_match_ids)
+    test_set = set(split.test_match_ids)
+    bridge_set = set(split.excluded_bridge_match_ids)
+
+    if not train_set.isdisjoint(test_set):
+        raise ValueError(f"LTO {split.group_name}: train and test match IDs overlap.")
+    if not train_set.isdisjoint(bridge_set):
+        raise ValueError(f"LTO {split.group_name}: train and bridge match IDs overlap.")
+    if not test_set.isdisjoint(bridge_set):
+        raise ValueError(f"LTO {split.group_name}: test and bridge match IDs overlap.")
+
+    if fit_match_ids is not None or val_match_ids is not None:
+        if fit_match_ids is None or val_match_ids is None:
+            raise ValueError("Both fit_match_ids and val_match_ids must be provided together.")
+        fit_set = set(fit_match_ids)
+        val_set = set(val_match_ids)
+        if not fit_set.isdisjoint(val_set):
+            raise ValueError(f"LTO {split.group_name}: fit and val match IDs overlap.")
+        if (fit_set | val_set) != train_set:
+            raise ValueError(
+                f"LTO {split.group_name}: union of fit and val match IDs must equal "
+                "train_match_ids."
+            )
+        if not fit_set.isdisjoint(test_set) or not val_set.isdisjoint(test_set):
+            raise ValueError(f"LTO {split.group_name}: test match leaked into fit or val.")
+
+    train_meta = matches_df[matches_df["match_id"].isin(train_set)]
+    train_meta_teams = set(train_meta["home_team_name"].astype(str)) | set(
+        train_meta["away_team_name"].astype(str)
+    )
+    leaked_meta = train_meta_teams & test_teams
+    if leaked_meta:
+        raise ValueError(
+            f"LTO {split.group_name}: held-out test teams found in train matches: "
+            f"{sorted(leaked_meta)}"
+        )
+
+    test_meta = matches_df[matches_df["match_id"].isin(test_set)]
+    test_meta_teams = set(test_meta["home_team_name"].astype(str)) | set(
+        test_meta["away_team_name"].astype(str)
+    )
+    non_test_in_test = test_meta_teams - test_teams
+    if non_test_in_test:
+        raise ValueError(
+            f"LTO {split.group_name}: non-test teams found in test matches: "
+            f"{sorted(non_test_in_test)}"
+        )
+
+    if events_by_match is not None:
+        for mid in sorted(train_set):
+            if mid not in events_by_match:
+                continue
+            ev_df = events_by_match[mid]
+            if ev_df.empty:
+                continue
+            acting_teams = set(ev_df["team_name"].astype(str))
+            poss_teams = set(ev_df["possession_team_name"].astype(str))
+            leaked_events = (acting_teams | poss_teams) & test_teams
+            if leaked_events:
+                raise ValueError(
+                    f"LTO {split.group_name}: held-out test team events leaked into "
+                    f"train match {mid}: {sorted(leaked_events)}"
+                )
+
