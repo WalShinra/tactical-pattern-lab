@@ -55,3 +55,12 @@ artifacts/phase3/*
 !results/
 !results/**/*.json
 !results/**/*.md
+
+# Static Next.js observatory build and generated data cache (synced from results/)
+web/node_modules/
+web/.next/
+web/out/
+web/public/data/
+web/coverage/
+web/*.tsbuildinfo
+

@@ -29,3 +29,47 @@ jobs:
 
       - name: Run pytest unit test suite
         run: pytest
+
+  web-observatory:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Run web unit tests
+        run: npm test
+
+      - name: Run web TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run web ESLint checks
+        run: npm run lint
+
+      - name: Build static Next.js export
+        run: npm run build
+
+      - name: Verify all 5 static HTML routes exist in web/out/
+        run: |
+          for route in \
+            out/index.html \
+            out/benchmarks/index.html \
+            out/replays/index.html \
+            out/generalization/index.html \
+            out/methodology/index.html; do
+            test -s "$route" || { echo "Missing static route: $route"; exit 1; }
+          done
+          echo "All 5 static HTML routes verified."
+
