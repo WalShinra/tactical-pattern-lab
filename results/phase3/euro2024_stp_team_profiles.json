@@ -1,0 +1,969 @@
+{
+  "by_action_type": {
+    "Carry": {
+      "count": 42444,
+      "mean_danger_prob": 0.083042,
+      "mean_stp": 0.003089,
+      "median_stp": 0.000296,
+      "positive_stp_rate": 0.526081,
+      "std_stp": 0.02555
+    },
+    "Other": {
+      "count": 45873,
+      "mean_danger_prob": 0.080027,
+      "mean_stp": 0.002206,
+      "median_stp": -0.000511,
+      "positive_stp_rate": 0.484446,
+      "std_stp": 0.056302
+    },
+    "Pass": {
+      "count": 44228,
+      "mean_danger_prob": 0.083394,
+      "mean_stp": 0.009055,
+      "median_stp": 0.002907,
+      "positive_stp_rate": 0.680745,
+      "std_stp": 0.044915
+    },
+    "Recovery": {
+      "count": 1859,
+      "mean_danger_prob": 0.144725,
+      "mean_stp": 0.001128,
+      "median_stp": -0.000904,
+      "positive_stp_rate": 0.485207,
+      "std_stp": 0.145297
+    },
+    "Transition": {
+      "count": 941,
+      "mean_danger_prob": 0.390251,
+      "mean_stp": 0.023793,
+      "median_stp": 0.015955,
+      "positive_stp_rate": 0.594049,
+      "std_stp": 0.106075
+    }
+  },
+  "by_raw_event_type": {
+    "50/50": {
+      "count": 137,
+      "mean_danger_prob": 0.07203,
+      "mean_stp": -0.037901,
+      "median_stp": -0.000823,
+      "positive_stp_rate": 0.467153,
+      "std_stp": 0.113032
+    },
+    "Ball Receipt*": {
+      "count": 43378,
+      "mean_danger_prob": 0.083226,
+      "mean_stp": 0.006491,
+      "median_stp": 0.000351,
+      "positive_stp_rate": 0.507838,
+      "std_stp": 0.052624
+    },
+    "Ball Recovery": {
+      "count": 1771,
+      "mean_danger_prob": 0.151684,
+      "mean_stp": 0.004202,
+      "median_stp": -0.000181,
+      "positive_stp_rate": 0.496894,
+      "std_stp": 0.146201
+    },
+    "Block": {
+      "count": 255,
+      "mean_danger_prob": 0.083749,
+      "mean_stp": -0.053657,
+      "median_stp": -0.01768,
+      "positive_stp_rate": 0.301961,
+      "std_stp": 0.108526
+    },
+    "Carry": {
+      "count": 41780,
+      "mean_danger_prob": 0.083497,
+      "mean_stp": 0.001824,
+      "median_stp": 0.000198,
+      "positive_stp_rate": 0.517209,
+      "std_stp": 0.023938
+    },
+    "Clearance": {
+      "count": 59,
+      "mean_danger_prob": 0.048367,
+      "mean_stp": -0.024816,
+      "median_stp": -0.006775,
+      "positive_stp_rate": 0.40678,
+      "std_stp": 0.077283
+    },
+    "Dispossessed": {
+      "count": 749,
+      "mean_danger_prob": 0.065648,
+      "mean_stp": -0.057235,
+      "median_stp": -0.035866,
+      "positive_stp_rate": 0.12283,
+      "std_stp": 0.072444
+    },
+    "Dribble": {
+      "count": 1049,
+      "mean_danger_prob": 0.172306,
+      "mean_stp": 0.044935,
+      "median_stp": 0.026147,
+      "positive_stp_rate": 0.834128,
+      "std_stp": 0.065728
+    },
+    "Duel": {
+      "count": 739,
+      "mean_danger_prob": 0.063432,
+      "mean_stp": -0.045377,
+      "median_stp": -0.030866,
+      "positive_stp_rate": 0.177267,
+      "std_stp": 0.074878
+    },
+    "Error": {
+      "count": 15,
+      "mean_danger_prob": 0.039116,
+      "mean_stp": -0.002305,
+      "median_stp": 0.00401,
+      "positive_stp_rate": 0.666667,
+      "std_stp": 0.027231
+    },
+    "Interception": {
+      "count": 108,
+      "mean_danger_prob": 0.083794,
+      "mean_stp": -0.03674,
+      "median_stp": -0.01302,
+      "positive_stp_rate": 0.314815,
+      "std_stp": 0.126238
+    },
+    "Miscontrol": {
+      "count": 828,
+      "mean_danger_prob": 0.061369,
+      "mean_stp": -0.076012,
+      "median_stp": -0.047019,
+      "positive_stp_rate": 0.036232,
+      "std_stp": 0.080762
+    },
+    "Pass": {
+      "count": 44464,
+      "mean_danger_prob": 0.085036,
+      "mean_stp": 0.009239,
+      "median_stp": 0.002922,
+      "positive_stp_rate": 0.680618,
+      "std_stp": 0.045409
+    },
+    "Shield": {
+      "count": 13,
+      "mean_danger_prob": 0.050168,
+      "mean_stp": -0.168875,
+      "median_stp": -0.045588,
+      "positive_stp_rate": 0.230769,
+      "std_stp": 0.187778
+    }
+  },
+  "dataset": "uefa_euro_2024",
+  "overall": {
+    "count": 135345,
+    "excluded_boundary_events": 7299,
+    "mean_danger_prob": 0.085118,
+    "mean_stp": 0.004856,
+    "median_stp": 0.001121,
+    "positive_stp_rate": 0.562422,
+    "std_stp": 0.048147,
+    "total_eligible_events": 142644,
+    "valid_same_possession_transitions": 135345
+  },
+  "source_calibration": "platt",
+  "source_model": "small_causal_transformer",
+  "source_seed": 42,
+  "stp_definition": "STP_t = p_hat_t - p_hat_{t-1} computed strictly between consecutive eligible open-play events within the same match, period, and possession.",
+  "team_profiles": [
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 769,
+          "mean_stp": 0.003581
+        },
+        "Pass": {
+          "count": 822,
+          "mean_stp": 0.008365
+        },
+        "Recovery": {
+          "count": 67,
+          "mean_stp": 0.036847
+        },
+        "Transition": {
+          "count": 26,
+          "mean_stp": 0.019555
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 3,
+      "max_danger_prob": 0.803538,
+      "mean_danger_prob": 0.108965,
+      "mean_stp": 0.007041,
+      "median_stp": 0.001836,
+      "n_possessions": 197,
+      "n_stp_transitions": 2546,
+      "positive_stp_rate": 0.579733,
+      "std_stp": 0.0593,
+      "sum_positive_stp": 50.275298,
+      "team_id": 912,
+      "team_name": "Czech Republic"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 822,
+          "mean_stp": 0.00178
+        },
+        "Pass": {
+          "count": 915,
+          "mean_stp": 0.009069
+        },
+        "Recovery": {
+          "count": 43,
+          "mean_stp": 0.055586
+        },
+        "Transition": {
+          "count": 24,
+          "mean_stp": 0.043612
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 3,
+      "max_danger_prob": 0.818727,
+      "mean_danger_prob": 0.07256,
+      "mean_stp": 0.006533,
+      "median_stp": 0.000916,
+      "n_possessions": 202,
+      "n_stp_transitions": 2765,
+      "positive_stp_rate": 0.573599,
+      "std_stp": 0.045988,
+      "sum_positive_stp": 40.173843,
+      "team_id": 916,
+      "team_name": "Hungary"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 933,
+          "mean_stp": 0.00397
+        },
+        "Pass": {
+          "count": 1008,
+          "mean_stp": 0.007904
+        },
+        "Recovery": {
+          "count": 78,
+          "mean_stp": -0.01955
+        },
+        "Transition": {
+          "count": 35,
+          "mean_stp": 0.03108
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 4,
+      "max_danger_prob": 0.807189,
+      "mean_danger_prob": 0.085634,
+      "mean_stp": 0.006348,
+      "median_stp": 0.001084,
+      "n_possessions": 253,
+      "n_stp_transitions": 3147,
+      "positive_stp_rate": 0.563711,
+      "std_stp": 0.052428,
+      "sum_positive_stp": 54.033098,
+      "team_id": 944,
+      "team_name": "Slovenia"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 929,
+          "mean_stp": 0.005258
+        },
+        "Pass": {
+          "count": 1000,
+          "mean_stp": 0.006778
+        },
+        "Recovery": {
+          "count": 77,
+          "mean_stp": 0.028108
+        },
+        "Transition": {
+          "count": 18,
+          "mean_stp": 0.012807
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 4,
+      "max_danger_prob": 0.802446,
+      "mean_danger_prob": 0.08253,
+      "mean_stp": 0.006306,
+      "median_stp": 0.000901,
+      "n_possessions": 281,
+      "n_stp_transitions": 3117,
+      "positive_stp_rate": 0.557908,
+      "std_stp": 0.049892,
+      "sum_positive_stp": 50.801677,
+      "team_id": 905,
+      "team_name": "Romania"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1567,
+          "mean_stp": 0.003263
+        },
+        "Pass": {
+          "count": 1663,
+          "mean_stp": 0.00999
+        },
+        "Recovery": {
+          "count": 84,
+          "mean_stp": 0.006504
+        },
+        "Transition": {
+          "count": 83,
+          "mean_stp": 0.011089
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 4,
+      "max_danger_prob": 0.872144,
+      "mean_danger_prob": 0.095621,
+      "mean_stp": 0.006154,
+      "median_stp": 0.001343,
+      "n_possessions": 282,
+      "n_stp_transitions": 5089,
+      "positive_stp_rate": 0.562389,
+      "std_stp": 0.052059,
+      "sum_positive_stp": 87.523157,
+      "team_id": 915,
+      "team_name": "Austria"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 942,
+          "mean_stp": 0.001521
+        },
+        "Pass": {
+          "count": 932,
+          "mean_stp": 0.011052
+        },
+        "Recovery": {
+          "count": 52,
+          "mean_stp": -0.023818
+        },
+        "Transition": {
+          "count": 26,
+          "mean_stp": 0.032883
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 3,
+      "max_danger_prob": 0.588027,
+      "mean_danger_prob": 0.071357,
+      "mean_stp": 0.00594,
+      "median_stp": 0.001078,
+      "n_possessions": 206,
+      "n_stp_transitions": 2951,
+      "positive_stp_rate": 0.574382,
+      "std_stp": 0.045435,
+      "sum_positive_stp": 42.329342,
+      "team_id": 789,
+      "team_name": "Poland"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 2795,
+          "mean_stp": 0.003295
+        },
+        "Pass": {
+          "count": 2894,
+          "mean_stp": 0.010135
+        },
+        "Recovery": {
+          "count": 99,
+          "mean_stp": -0.014187
+        },
+        "Transition": {
+          "count": 79,
+          "mean_stp": 0.02894
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 6,
+      "max_danger_prob": 0.789851,
+      "mean_danger_prob": 0.098313,
+      "mean_stp": 0.005432,
+      "median_stp": 0.001398,
+      "n_possessions": 423,
+      "n_stp_transitions": 8881,
+      "positive_stp_rate": 0.565589,
+      "std_stp": 0.05055,
+      "sum_positive_stp": 143.037182,
+      "team_id": 771,
+      "team_name": "France"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1092,
+          "mean_stp": 0.004378
+        },
+        "Pass": {
+          "count": 1079,
+          "mean_stp": 0.010015
+        },
+        "Recovery": {
+          "count": 59,
+          "mean_stp": 0.003266
+        },
+        "Transition": {
+          "count": 55,
+          "mean_stp": 0.017142
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 4,
+      "max_danger_prob": 0.890514,
+      "mean_danger_prob": 0.069302,
+      "mean_stp": 0.005379,
+      "median_stp": 0.001158,
+      "n_possessions": 262,
+      "n_stp_transitions": 3453,
+      "positive_stp_rate": 0.579206,
+      "std_stp": 0.044049,
+      "sum_positive_stp": 44.857179,
+      "team_id": 2138,
+      "team_name": "Georgia"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1194,
+          "mean_stp": 0.004904
+        },
+        "Pass": {
+          "count": 1214,
+          "mean_stp": 0.009039
+        },
+        "Recovery": {
+          "count": 41,
+          "mean_stp": -0.050485
+        },
+        "Transition": {
+          "count": 22,
+          "mean_stp": 0.039057
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 3,
+      "max_danger_prob": 0.691179,
+      "mean_danger_prob": 0.076725,
+      "mean_stp": 0.005308,
+      "median_stp": 0.000825,
+      "n_possessions": 196,
+      "n_stp_transitions": 3700,
+      "positive_stp_rate": 0.563784,
+      "std_stp": 0.046653,
+      "sum_positive_stp": 51.602205,
+      "team_id": 911,
+      "team_name": "Ukraine"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 2839,
+          "mean_stp": 0.004162
+        },
+        "Pass": {
+          "count": 2907,
+          "mean_stp": 0.010311
+        },
+        "Recovery": {
+          "count": 97,
+          "mean_stp": -0.005879
+        },
+        "Transition": {
+          "count": 62,
+          "mean_stp": 0.016788
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 5,
+      "max_danger_prob": 0.781868,
+      "mean_danger_prob": 0.096018,
+      "mean_stp": 0.005192,
+      "median_stp": 0.001741,
+      "n_possessions": 382,
+      "n_stp_transitions": 8891,
+      "positive_stp_rate": 0.571252,
+      "std_stp": 0.050773,
+      "sum_positive_stp": 143.289683,
+      "team_id": 770,
+      "team_name": "Germany"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1823,
+          "mean_stp": 0.002594
+        },
+        "Pass": {
+          "count": 1794,
+          "mean_stp": 0.008765
+        },
+        "Recovery": {
+          "count": 71,
+          "mean_stp": 0.006929
+        },
+        "Transition": {
+          "count": 32,
+          "mean_stp": 0.018984
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 4,
+      "max_danger_prob": 0.721917,
+      "mean_danger_prob": 0.076043,
+      "mean_stp": 0.005076,
+      "median_stp": 0.000818,
+      "n_possessions": 281,
+      "n_stp_transitions": 5588,
+      "positive_stp_rate": 0.567108,
+      "std_stp": 0.048054,
+      "sum_positive_stp": 77.853374,
+      "team_id": 782,
+      "team_name": "Belgium"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1918,
+          "mean_stp": 0.002381
+        },
+        "Pass": {
+          "count": 1991,
+          "mean_stp": 0.010059
+        },
+        "Recovery": {
+          "count": 90,
+          "mean_stp": 0.011606
+        },
+        "Transition": {
+          "count": 40,
+          "mean_stp": 0.041493
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 5,
+      "max_danger_prob": 0.678615,
+      "mean_danger_prob": 0.08724,
+      "mean_stp": 0.005054,
+      "median_stp": 0.001031,
+      "n_possessions": 319,
+      "n_stp_transitions": 6119,
+      "positive_stp_rate": 0.559078,
+      "std_stp": 0.047872,
+      "sum_positive_stp": 91.363136,
+      "team_id": 909,
+      "team_name": "Turkey"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 2434,
+          "mean_stp": 0.00311
+        },
+        "Pass": {
+          "count": 2572,
+          "mean_stp": 0.0081
+        },
+        "Recovery": {
+          "count": 89,
+          "mean_stp": 0.009991
+        },
+        "Transition": {
+          "count": 39,
+          "mean_stp": 0.056747
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 6,
+      "max_danger_prob": 0.71879,
+      "mean_danger_prob": 0.084073,
+      "mean_stp": 0.004932,
+      "median_stp": 0.001102,
+      "n_possessions": 372,
+      "n_stp_transitions": 7764,
+      "positive_stp_rate": 0.569552,
+      "std_stp": 0.048432,
+      "sum_positive_stp": 111.365664,
+      "team_id": 941,
+      "team_name": "Netherlands"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1475,
+          "mean_stp": 0.003184
+        },
+        "Pass": {
+          "count": 1613,
+          "mean_stp": 0.007807
+        },
+        "Recovery": {
+          "count": 75,
+          "mean_stp": 0.014018
+        },
+        "Transition": {
+          "count": 2,
+          "mean_stp": -0.011426
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 4,
+      "max_danger_prob": 0.655636,
+      "mean_danger_prob": 0.078012,
+      "mean_stp": 0.004804,
+      "median_stp": 0.001097,
+      "n_possessions": 298,
+      "n_stp_transitions": 4842,
+      "positive_stp_rate": 0.564436,
+      "std_stp": 0.045377,
+      "sum_positive_stp": 68.285601,
+      "team_id": 908,
+      "team_name": "Slovakia"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1774,
+          "mean_stp": 0.002938
+        },
+        "Pass": {
+          "count": 1939,
+          "mean_stp": 0.007668
+        },
+        "Recovery": {
+          "count": 65,
+          "mean_stp": -0.006198
+        },
+        "Transition": {
+          "count": 76,
+          "mean_stp": 0.011179
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 4,
+      "max_danger_prob": 0.799283,
+      "mean_danger_prob": 0.085913,
+      "mean_stp": 0.004709,
+      "median_stp": 0.001169,
+      "n_possessions": 251,
+      "n_stp_transitions": 5863,
+      "positive_stp_rate": 0.557223,
+      "std_stp": 0.043486,
+      "sum_positive_stp": 81.618692,
+      "team_id": 776,
+      "team_name": "Denmark"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 3269,
+          "mean_stp": 0.004516
+        },
+        "Pass": {
+          "count": 3325,
+          "mean_stp": 0.010468
+        },
+        "Recovery": {
+          "count": 119,
+          "mean_stp": 0.000931
+        },
+        "Transition": {
+          "count": 34,
+          "mean_stp": 0.043092
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 5,
+      "max_danger_prob": 0.768185,
+      "mean_danger_prob": 0.087228,
+      "mean_stp": 0.004675,
+      "median_stp": 0.001333,
+      "n_possessions": 404,
+      "n_stp_transitions": 10124,
+      "positive_stp_rate": 0.561537,
+      "std_stp": 0.047379,
+      "sum_positive_stp": 150.054438,
+      "team_id": 780,
+      "team_name": "Portugal"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1298,
+          "mean_stp": 0.003248
+        },
+        "Pass": {
+          "count": 1409,
+          "mean_stp": 0.010262
+        },
+        "Recovery": {
+          "count": 62,
+          "mean_stp": -0.013929
+        },
+        "Transition": {
+          "count": 5,
+          "mean_stp": -0.005653
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 3,
+      "max_danger_prob": 0.684511,
+      "mean_danger_prob": 0.075177,
+      "mean_stp": 0.004515,
+      "median_stp": 0.000849,
+      "n_possessions": 196,
+      "n_stp_transitions": 4218,
+      "positive_stp_rate": 0.559507,
+      "std_stp": 0.047405,
+      "sum_positive_stp": 59.431203,
+      "team_id": 786,
+      "team_name": "Serbia"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 2001,
+          "mean_stp": 0.002293
+        },
+        "Pass": {
+          "count": 2066,
+          "mean_stp": 0.00943
+        },
+        "Recovery": {
+          "count": 79,
+          "mean_stp": -0.003858
+        },
+        "Transition": {
+          "count": 51,
+          "mean_stp": 0.031502
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 5,
+      "max_danger_prob": 0.780245,
+      "mean_danger_prob": 0.083535,
+      "mean_stp": 0.004425,
+      "median_stp": 0.001028,
+      "n_possessions": 339,
+      "n_stp_transitions": 6379,
+      "positive_stp_rate": 0.554319,
+      "std_stp": 0.049398,
+      "sum_positive_stp": 93.576016,
+      "team_id": 773,
+      "team_name": "Switzerland"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 3629,
+          "mean_stp": 0.002473
+        },
+        "Pass": {
+          "count": 3693,
+          "mean_stp": 0.010883
+        },
+        "Recovery": {
+          "count": 150,
+          "mean_stp": -0.004551
+        },
+        "Transition": {
+          "count": 66,
+          "mean_stp": 0.009466
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 7,
+      "max_danger_prob": 0.868444,
+      "mean_danger_prob": 0.095201,
+      "mean_stp": 0.004423,
+      "median_stp": 0.001627,
+      "n_possessions": 502,
+      "n_stp_transitions": 11370,
+      "positive_stp_rate": 0.569393,
+      "std_stp": 0.052141,
+      "sum_positive_stp": 181.596781,
+      "team_id": 772,
+      "team_name": "Spain"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 1471,
+          "mean_stp": 0.004038
+        },
+        "Pass": {
+          "count": 1527,
+          "mean_stp": 0.009529
+        },
+        "Recovery": {
+          "count": 62,
+          "mean_stp": 0.001953
+        },
+        "Transition": {
+          "count": 0,
+          "mean_stp": 0.0
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 3,
+      "max_danger_prob": 0.600712,
+      "mean_danger_prob": 0.088036,
+      "mean_stp": 0.004411,
+      "median_stp": 0.001123,
+      "n_possessions": 207,
+      "n_stp_transitions": 4616,
+      "positive_stp_rate": 0.558709,
+      "std_stp": 0.041849,
+      "sum_positive_stp": 62.289993,
+      "team_id": 785,
+      "team_name": "Croatia"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 2012,
+          "mean_stp": 0.00259
+        },
+        "Pass": {
+          "count": 2132,
+          "mean_stp": 0.008131
+        },
+        "Recovery": {
+          "count": 73,
+          "mean_stp": 0.004789
+        },
+        "Transition": {
+          "count": 35,
+          "mean_stp": 0.041572
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 4,
+      "max_danger_prob": 0.763078,
+      "mean_danger_prob": 0.084561,
+      "mean_stp": 0.00384,
+      "median_stp": 0.001273,
+      "n_possessions": 277,
+      "n_stp_transitions": 6418,
+      "positive_stp_rate": 0.561078,
+      "std_stp": 0.045053,
+      "sum_positive_stp": 87.971195,
+      "team_id": 914,
+      "team_name": "Italy"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 904,
+          "mean_stp": 0.0018
+        },
+        "Pass": {
+          "count": 924,
+          "mean_stp": 0.00578
+        },
+        "Recovery": {
+          "count": 40,
+          "mean_stp": -0.0171
+        },
+        "Transition": {
+          "count": 31,
+          "mean_stp": 0.039638
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 3,
+      "max_danger_prob": 0.847453,
+      "mean_danger_prob": 0.061508,
+      "mean_stp": 0.003753,
+      "median_stp": 0.000711,
+      "n_possessions": 198,
+      "n_stp_transitions": 2866,
+      "positive_stp_rate": 0.566294,
+      "std_stp": 0.044472,
+      "sum_positive_stp": 33.362525,
+      "team_id": 906,
+      "team_name": "Albania"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 3694,
+          "mean_stp": 0.002008
+        },
+        "Pass": {
+          "count": 3865,
+          "mean_stp": 0.007198
+        },
+        "Recovery": {
+          "count": 135,
+          "mean_stp": -0.005844
+        },
+        "Transition": {
+          "count": 89,
+          "mean_stp": 0.008439
+        }
+      },
+      "in_wc2022": true,
+      "matches_played": 7,
+      "max_danger_prob": 0.751829,
+      "mean_danger_prob": 0.081815,
+      "mean_stp": 0.003635,
+      "median_stp": 0.000862,
+      "n_possessions": 489,
+      "n_stp_transitions": 11735,
+      "positive_stp_rate": 0.54461,
+      "std_stp": 0.045807,
+      "sum_positive_stp": 158.572643,
+      "team_id": 768,
+      "team_name": "England"
+    },
+    {
+      "by_action_type": {
+        "Carry": {
+          "count": 860,
+          "mean_stp": 0.000653
+        },
+        "Pass": {
+          "count": 944,
+          "mean_stp": 0.004814
+        },
+        "Recovery": {
+          "count": 52,
+          "mean_stp": 0.015603
+        },
+        "Transition": {
+          "count": 11,
+          "mean_stp": 0.018298
+        }
+      },
+      "in_wc2022": false,
+      "matches_played": 3,
+      "max_danger_prob": 0.704634,
+      "mean_danger_prob": 0.060098,
+      "mean_stp": 0.002904,
+      "median_stp": 0.000466,
+      "n_possessions": 199,
+      "n_stp_transitions": 2903,
+      "positive_stp_rate": 0.530486,
+      "std_stp": 0.045303,
+      "sum_positive_stp": 35.943865,
+      "team_id": 942,
+      "team_name": "Scotland"
+    }
+  ],
+  "trained_on": "fifa_world_cup_2022"
+}
