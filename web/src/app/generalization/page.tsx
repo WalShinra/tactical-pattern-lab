@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { GeneralizationClient } from "@/components/GeneralizationClient";
-import { loadPhase1Summary, loadPhase3Summary } from "@/lib/data";
+import { loadEuro2024Audit, loadPhase1Summary, loadPhase3Summary } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Generalization",
@@ -11,11 +11,13 @@ export const metadata: Metadata = {
 export default function GeneralizationPage() {
   const phase3 = loadPhase3Summary();
   const phase1 = loadPhase1Summary();
+  const euroAudit = loadEuro2024Audit();
 
   return (
     <GeneralizationClient
       phase3={phase3}
       wc22DangerBaseRate={phase1.labeling.danger_distribution.positive_rate}
+      euroAudit={euroAudit}
     />
   );
 }

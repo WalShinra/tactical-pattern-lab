@@ -25,6 +25,7 @@ interface BenchmarksClientProps {
   transformerCalAnalysis: Phase2Summary["danger_10s"]["models"]["small_causal_transformer"]["calibration_analysis"];
   cnnCalAnalysis: Phase2Summary["danger_10s"]["models"]["temporal_cnn_1d"]["calibration_analysis"];
   ablations: AblationsSummary;
+  transformerRawSeedStd: number;
   topShap: ShapFeatureEntry[];
   dangerSamples: number;
   nextActionSamples: number;
@@ -53,6 +54,7 @@ export function BenchmarksClient({
   transformerCalAnalysis,
   cnnCalAnalysis,
   ablations,
+  transformerRawSeedStd,
   topShap,
   dangerSamples,
   nextActionSamples,
@@ -563,6 +565,49 @@ export function BenchmarksClient({
             </table>
           </div>
         </div>
+
+        {/* Single-Seed Ablation Stability Callout */}
+        <aside
+          aria-label="Single-seed ablation stability note"
+          className="border border-rule-structural border-l-4 border-l-sequence-cobalt bg-surface-plot p-5 flex flex-col gap-2"
+        >
+          <span className="mono-xs uppercase tracking-widest text-sequence-cobalt">
+            METHODOLOGICAL NOTE · SINGLE-SEED ABLATION STABILITY (SEED {ablations.seed})
+          </span>
+          <p className="text-sm leading-6 text-muted-ink">
+            All four controlled ablations are evaluated on seed{" "}
+            <span className="mono-xs text-on-surface tabular-nums">{ablations.seed}</span> only
+            (raw OOF probabilities). On the Small Causal Transformer, the small positive PR-AUC
+            deltas from removing pressure (
+            <span className="mono-xs text-on-surface tabular-nums">
+              {formatSigned(
+                ablations.deltas_vs_full.no_pressure.small_causal_transformer.delta_pr_auc,
+                4,
+              )}
+            </span>
+            ) and tempo/score state (
+            <span className="mono-xs text-on-surface tabular-nums">
+              {formatSigned(
+                ablations.deltas_vs_full.no_tempo_score.small_causal_transformer.delta_pr_auc,
+                4,
+              )}
+            </span>
+            ) fall within roughly 1 SD of the 5-seed Transformer standard deviation (
+            <span className="mono-xs text-on-surface tabular-nums">
+              ±{formatFixed(transformerRawSeedStd, 4)}
+            </span>
+            ). These deltas are consistent with single-seed variance or feature redundancy and do
+            not establish a stable effect without multi-seed replication. By contrast, removing
+            spatial geometry drops PR-AUC by{" "}
+            <span className="mono-xs text-danger-red font-semibold tabular-nums">
+              {formatSigned(
+                ablations.deltas_vs_full.no_spatial.small_causal_transformer.delta_pr_auc,
+                4,
+              )}
+            </span>
+            , an effect an order of magnitude larger than seed variance.
+          </p>
+        </aside>
       </section>
 
       {/* Section 4: Top-15 XGBoost SHAP Feature Importance */}

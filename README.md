@@ -1,133 +1,124 @@
-# tactical-pattern-lab
+# TacticalPatternLab
 
-`tactical_lab` is a Python applied ML and research engineering package implementing Phase 1 (classical baselines), Phase 2 (PyTorch sequential deep learning models), and Phase 3 (frozen-model generalization via Leave-Teams-Out and external transfer to UEFA Euro 2024) of TacticalPatternLab on official StatsBomb Open Data.
+[![CI](https://img.shields.io/github/actions/workflow/status/WalShinra/tactical-pattern-lab/ci.yml?branch=main&label=CI)](https://github.com/WalShinra/tactical-pattern-lab/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
+[![Live Observatory](https://img.shields.io/badge/Live%20Observatory-tactical--pattern--lab.pages.dev-047857.svg)](https://tactical-pattern-lab.pages.dev/)
 
-## Scope
+`tactical-pattern-lab` is an anti-leakage benchmark and static web observatory comparing spatial baselines, tabular XGBoost, Temporal CNNs, and Causal Transformers on official StatsBomb Open Data. All experiments run on 234,637 FIFA World Cup 2022 events (64 matches) and evaluate frozen models zero-tuning on 187,924 UEFA Euro 2024 events (51 matches).
 
-### Phase 1 (Classical Baselines and Data Audit)
-1. Official StatsBomb Open Data ingestion, local caching, coordinate canonicalization into the attacking reference frame of `possession_team_id`, and deterministic pre-training audits with SHA-256 checksums.
-2. Strict, non-circular target definitions for:
-   - **Task 1 (Primary, binary): Danger-10s**. Predicts whether an eligible open-play event outside the opponent penalty box is followed within `(t, t + 10.0s]` in the same possession and period by a non-penalty Shot or a StatsBomb Carry ending inside the opponent penalty box (`x >= 102`, `18 <= y <= 62`), with right-censoring at period boundaries.
-   - **Task 2 (Secondary, 4-class): Next-Action**. Explicit finite-state machine predicting `Pass`, `Carry`, `Shot`, or `Turnover` by scanning forward strictly by event index and stopping at the first terminal transition, while logging excluded `Foul Won`, stoppage, and end-of-period transitions.
-3. Strictly causal `k=8` window extraction within the same period and same possession, chronological score differential (`goal_diff_at_t`) computed strictly from prior goals, zero `end_x`/`end_y` leakage for `e_t`, past-only displacements for `e_{t-7}..e_{t-1}`, and exact window parity between tabular features and sequential tensors.
-4. Match-grouped 5-fold cross-validation on FIFA World Cup 2022 with internal match-grouped validation splits for probability calibration (raw vs Platt scaling vs Isotonic regression) and F1 threshold selection, plus a deterministic Leave-Teams-Out split generator (4 groups of 8 teams with zero team overlap) prepared for Phase 3.
-5. Three classical baselines: Last-State Spatial (`k=1`), Logistic Regression (`k=8`), and XGBoost (`k=8`) with SHAP feature importance export.
+**Live Observatory:** [https://tactical-pattern-lab.pages.dev/](https://tactical-pattern-lab.pages.dev/)
 
-### Phase 2 (PyTorch Sequence Models, Ablations, Occlusion, and STP)
-1. Exact causal `k=8` sequence tensors (`src/tactical_lab/sequence_data.py`) left-padded with explicit boolean masks, separating categorical token indices (`event_type`, `play_pattern`, `is_possession_team`) from continuous causal features standardized strictly on each fold's training matches.
-2. Two PyTorch sequence architectures (`src/tactical_lab/models_sequence.py`):
-   - **TemporalCNN1D**: learned categorical embeddings, linear projection, 3 residual dilated causal 1D convolutional blocks (`kernel_size=3`, dilations `1, 2, 4`, `dropout=0.15`), masked last-step pooling, and classification head.
-   - **SmallCausalTransformer**: learned categorical embeddings, positional encoding, 2-layer Pre-LN Transformer Encoder (`d_model=64`, `nhead=4`, `dim_feedforward=128`, `dropout=0.15`) with strict causal attention masking, masked last-step readout, and optional export of last-layer descriptive attention weights (explicitly tagged as non-causal).
-3. Multi-seed 5-fold evaluation (`src/tactical_lab/phase2.py`) across deterministic seeds `[42, 43, 44, 45, 46]` on FIFA World Cup 2022 for Danger-10s and Next-Action, reporting seed mean +/- std, match-level bootstrap 95% confidence intervals (`B=1,000`), and internal-validation calibration comparisons (`raw` vs `platt` vs `isotonic`).
-4. Four controlled ablations on the same Group 5-Fold split comparing XGBoost and the best sequence model side by side: `no_pressure`, `k1_no_history`, `no_spatial`, and `no_tempo_score`.
-5. Faithful event-level occlusion for `SmallCausalTransformer`, strict same-possession Sequential Threat Progression (`STP_t = p_hat_t - p_hat_{t-1}`) aggregated by action type (`Pass`, `Carry`, `Recovery`, `Transition`) and by team, and export of 20 curated real Qatar 2022 possession replays (`artifacts/phase2/curated_replays.json`).
+![TacticalPatternLab Web Observatory Overview](docs/overview.png)
 
-### Phase 3 (Frozen-Model Generalization: Leave-Teams-Out and UEFA Euro 2024 Transfer)
-1. **Multi-Group Leave-Teams-Out on FIFA World Cup 2022** (`src/tactical_lab/phase3.py`): Evaluates all 5 frozen model families (`last_state_spatial`, `logistic_k8`, `xgboost_k8`, `temporal_cnn_1d`, `small_causal_transformer`) across the 4 documented disjoint team groups (`group_AB`, `group_CD`, `group_EF`, `group_GH`). All matches involving any held-out test team (in possession or as opponent) are strictly excluded from training and internal validation. Scalers, Platt calibration (with raw vs Platt comparison), early stopping, and F1 thresholds are fitted strictly on an internal match-grouped validation split inside each group's training matches. Reports per-group metrics, 4-group mean +/- std, and pooled match-level bootstrap 95% CIs (`B=1,000`).
-2. **External Cross-Competition Transfer to UEFA Euro 2024**: Audits all 51 Euro 2024 matches with the identical pre-training audit pipeline (`artifacts/phase3/euro2024_audit.json`), trains all 5 frozen models exclusively on FIFA World Cup 2022 (with 5 seeds and 5-seed ensembles for `TemporalCNN1D` and `SmallCausalTransformer`), and evaluates directly on Euro 2024 with zero retuning, zero scaler fitting, zero calibration fitting, and zero threshold selection on test data.
-3. **Team Overlap Stratification, STP, and Curated Replays**: Explicitly documents team overlap between WC 2022 and Euro 2024, reports a stratified Euro 2024 breakdown comparing events from teams that appeared in WC 2022 vs teams absent from WC 2022, computes same-possession Euro 2024 STP (`artifacts/phase3/euro2024_stp_team_profiles.json`), exports 10 curated real Euro 2024 sequences with probabilities, STP, and Transformer event occlusion (`artifacts/phase3/euro2024_curated_replays.json`), and writes `artifacts/phase3/phase3_manifest.json` recording SHA-256 hashes of all 64 WC 2022 + 51 Euro 2024 match files.
+## Key Results (Phases 1 to 3)
 
-## Data Policy
+All metrics below are loaded directly from tracked artifacts in `results/phase1/`, `results/phase2/`, and `results/phase3/`. Danger-10s predicts whether an open-play event outside the penalty box is followed within `(t, t + 10.0s]` in the same possession by a non-penalty shot or penalty-box carry entry (WC 2022: 177,854 samples, 7.39% positive; Euro 2024: 142,644 samples, 8.59% positive). Next-Action predicts the next terminal possession decision (`Pass`, `Carry`, `Shot`, or `Turnover`; WC 2022: 109,430 samples; Euro 2024: 89,197 samples).
 
-All experiments use 100% real public event data from official StatsBomb Open Data (`statsbomb/open-data` on GitHub). No synthetic or simulated match datasets are generated.
+| Model Family | WC 2022 5-Fold CV Danger PR-AUC (raw OOF) | WC 2022 5-Fold CV Next-Action Macro-F1 | WC 2022 4-Group LTO Danger PR-AUC (Platt, pooled) | Euro 2024 Zero-Tuning Danger PR-AUC (Platt) | Euro 2024 Zero-Tuning Next-Action Macro-F1 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Last-State Spatial (`k=1`) | 0.2508 [0.233, 0.269] | 0.2263 | 0.2529 (4-grp 0.2522 ± 0.0235) | 0.2642 [0.244, 0.286] | 0.2298 |
+| Logistic Regression (`k=8`) | 0.2752 [0.259, 0.293] | 0.4874 | 0.2799 (4-grp 0.2809 ± 0.0096) | 0.2916 [0.272, 0.313] | 0.4961 |
+| XGBoost (`k=8`) | 0.2800 [0.262, 0.301] | 0.5167 | 0.2751 (4-grp 0.2754 ± 0.0125) | 0.2963 [0.276, 0.320] | 0.5301 |
+| Temporal CNN 1D (`k=8`, 5-seed ens) | 0.2800 [0.263, 0.301] | 0.5152 (mean 0.5204 ± 0.0041) | 0.2741 (4-grp 0.2756 ± 0.0071) | 0.3005 [0.279, 0.324] | 0.5328 |
+| Small Causal Transformer (`k=8`, 5-seed ens) | **0.2838** [0.265, 0.305] | **0.5210** (mean 0.5209 ± 0.0028) | **0.2804** (4-grp 0.2825 ± 0.0041) | 0.2982 [0.276, 0.322] | 0.5328 |
 
-- **FIFA World Cup 2022 (Qatar)**: `competition_id=43`, `season_id=106` (64 matches). Used for Phase 1 and Phase 2 development, 5-fold match-grouped CV, Phase 3 Leave-Teams-Out, and frozen-model training for Euro 2024 transfer.
-- **UEFA Euro 2024**: `competition_id=55`, `season_id=282` (51 matches). Used strictly as a zero-tuning external transfer test set in Phase 3; never touched during Phase 1 or Phase 2 development.
+### Protocol and Diagnostic Highlights
+
+- **Leave-Teams-Out protocol (4 disjoint 8-team groups on WC 2022):** Held-out teams are entirely absent from training and internal validation. All matches involving any held-out team are excluded from the training pool.
+- **Calibration:** Platt scaling on the 5-seed Transformer reaches ECE `0.0021` on WC 2022 OOF and `0.0018` on Euro 2024 zero-tuning transfer, outperforming Isotonic regression on single-seed OOF PR-AUC and ECE.
+- **Attention vs Event Occlusion (Phase 2):** Across `924` multi-event sequences, mean Spearman rank correlation between last-layer descriptive attention and faithful leave-one-event-out occlusion `|Δp|` is `ρ = 0.188` (median `0.238`). Occlusion impact at lag 0 is `4.5x` lag 1, while descriptive attention peaks at lag 1. Attention is reported as descriptive only.
+- **Single-seed ablations (seed 42):** Removing spatial geometry drops Transformer Danger-10s PR-AUC by `-0.1394` (far above the 5-seed Transformer SD of `±0.0025`), whereas small positive deltas from dropping pressure (`+0.0013`) or tempo/score state (`+0.0028`) fall within ~1 SD of seed variance.
+- **Data integrity (no silent clipping):** Every raw StatsBomb match file (64 WC 2022 + 51 Euro 2024) is SHA-256 verified. On Euro 2024, 1 of 286,530 checked coordinates lies outside `[0, 120] x [0, 80]` (match `3938638`, Romania 3-0 Ukraine, direct corner shot at `38:43`, raw `(120.1, 0.8)`). It is kept unclipped, excluded from both eligible sample sets, and documented in `results/phase3/euro2024_audit.json`.
+
+## Reproduction
+
+### Python Pipeline (Python 3.11+)
+
+```bash
+# Core and dev dependencies (CPU CI)
+pip install -e ".[dev]"
+
+# Optional PyTorch dependencies for Phase 2 and Phase 3 sequence models
+pip install -e ".[dev,deep]"
+
+# Download official StatsBomb Open Data (WC 2022 + Euro 2024)
+python scripts/download_data.py --dataset all
+
+# Run Phases 1, 2, and 3
+python scripts/run_phase1.py --download --bootstrap-resamples 1000 --seed 42
+python scripts/run_phase2.py --download --seeds 42 43 44 45 46 --bootstrap-resamples 1000
+python scripts/run_phase3.py --download --seeds 42 43 44 45 46 --bootstrap-resamples 1000
+
+# Lint and unit tests
+ruff check src scripts tests
+pytest
+```
+
+GPU notebooks for reproducing each phase on Google Colab are included in `notebooks/train_phase1_colab.ipynb`, `notebooks/train_phase2_colab.ipynb`, and `notebooks/train_phase3_colab.ipynb`.
+
+### Web Observatory Static Build (Node.js 22+)
+
+The Next.js static site reads exclusively from the tracked JSON artifacts in `results/` via `web/scripts/sync-data.mjs`.
+
+```bash
+cd web
+npm ci
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+The static HTML export is written to `web/out/` across all 5 routes (`/`, `/benchmarks/`, `/replays/`, `/generalization/`, `/methodology/`).
 
 ## Repository Layout
 
 ```text
 tactical-pattern-lab/
 ├── .github/workflows/ci.yml
-├── pyproject.toml
-├── LICENSE
-├── README.md
-├── src/tactical_lab/
-│   ├── __init__.py
-│   ├── config.py
-│   ├── data.py
-│   ├── audit.py
-│   ├── labeling.py
-│   ├── features.py
-│   ├── splits.py
-│   ├── models_tabular.py
-│   ├── evaluate.py
-│   ├── sequence_data.py
-│   ├── models_sequence.py
-│   ├── explain.py
-│   ├── phase2.py
-│   └── phase3.py
+├── docs/
+│   └── overview.png
+├── notebooks/
+│   ├── train_phase1_colab.ipynb
+│   ├── train_phase2_colab.ipynb
+│   └── train_phase3_colab.ipynb
+├── results/
+│   ├── phase1/
+│   ├── phase2/
+│   └── phase3/
 ├── scripts/
 │   ├── download_data.py
 │   ├── run_phase1.py
 │   ├── run_phase2.py
 │   └── run_phase3.py
-├── notebooks/
-│   ├── train_phase1_colab.ipynb
-│   ├── train_phase2_colab.ipynb
-│   └── train_phase3_colab.ipynb
+├── src/tactical_lab/
+│   ├── audit.py
+│   ├── config.py
+│   ├── data.py
+│   ├── evaluate.py
+│   ├── explain.py
+│   ├── features.py
+│   ├── labeling.py
+│   ├── models_sequence.py
+│   ├── models_tabular.py
+│   ├── phase2.py
+│   ├── phase3.py
+│   ├── sequence_data.py
+│   └── splits.py
 ├── tests/
-├── results/
-├── data/raw/
-└── artifacts/
+├── web/
+│   ├── scripts/sync-data.mjs
+│   └── src/
+│       ├── app/
+│       ├── components/
+│       └── lib/
+├── LICENSE
+├── pyproject.toml
+└── README.md
 ```
 
-The top-level `results/` directory is tracked in git for lightweight JSON summaries. Raw StatsBomb JSON files, parquet caches, and `.pt` model weights remain gitignored.
-
-## Installation
-
-Python 3.11 or newer is required.
-
-Core and developer dependencies (lightweight CPU CI install):
-
-```bash
-pip install -e ".[dev]"
-```
-
-With PyTorch for Phase 2 and Phase 3 sequence modeling:
-
-```bash
-pip install -e ".[dev,deep]"
-```
-
-## Local Usage
-
-Download official StatsBomb Open Data for FIFA World Cup 2022 and UEFA Euro 2024:
-
-```bash
-python scripts/download_data.py --dataset all
-```
-
-Run Phase 1 (audit, labeling, causal features, classical baselines, calibration, SHAP, bootstrap):
-
-```bash
-python scripts/run_phase1.py --download --bootstrap-resamples 1000 --seed 42
-```
-
-Run Phase 2 (5-fold x 5-seed sequence models, calibration, 4 ablations, occlusion, STP, replays):
-
-```bash
-python scripts/run_phase2.py --download --seeds 42 43 44 45 46 --bootstrap-resamples 1000
-```
-
-Run Phase 3 (4-group LTO on WC 2022 + zero-tuning external transfer to UEFA Euro 2024):
-
-```bash
-python scripts/run_phase3.py --download --seeds 42 43 44 45 46 --bootstrap-resamples 1000
-```
-
-Run linting and unit tests:
-
-```bash
-ruff check src scripts tests
-pytest
-```
-
-## Running on Google Colab
-
-- **Phase 1**: Open `notebooks/train_phase1_colab.ipynb` in Google Colab and run all cells.
-- **Phase 2 (GPU)**: Open `notebooks/train_phase2_colab.ipynb` in Google Colab with a GPU runtime (e.g. T4). The notebook clones the repository, installs `.[deep]`, verifies CUDA GPU availability, runs `pytest`, caches FIFA World Cup 2022, executes the full Phase 2 benchmark and ablations, prints comparison tables, and downloads `phase2_artifacts.zip`.
-- **Phase 3 (GPU)**: Open `notebooks/train_phase3_colab.ipynb` in Google Colab with a GPU runtime (e.g. T4). The notebook clones the repository, installs `.[deep]`, verifies CUDA GPU availability, runs `pytest`, downloads WC 2022 (64 matches) and Euro 2024 (51 matches), runs 4-group LTO and zero-tuning Euro 2024 transfer, prints summary tables, downloads `phase3_artifacts.zip`, and provides an optional final cell to unassign the GPU cleanly after download.
+Tracked `results/` contains lightweight JSON summaries only. Raw StatsBomb JSON caches (`data/raw/`), `.pt` checkpoints, and `artifacts/` remain gitignored.
 
 ## License
 

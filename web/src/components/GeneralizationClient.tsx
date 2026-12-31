@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { CiRangePlot } from "@/components/CiRangePlot";
 import { ReliabilityChart } from "@/components/ReliabilityChart";
@@ -12,6 +13,7 @@ import {
   formatPercent,
 } from "@/lib/format";
 import type {
+  Euro2024Audit,
   EuroDangerSequenceCalBlock,
   EuroDangerTabularCalBlock,
   Phase3Summary,
@@ -20,6 +22,7 @@ import type {
 interface GeneralizationClientProps {
   phase3: Phase3Summary;
   wc22DangerBaseRate: number;
+  euroAudit: Euro2024Audit;
 }
 
 const MODEL_ORDER = [
@@ -47,6 +50,7 @@ function isSeqCal(
 export function GeneralizationClient({
   phase3,
   wc22DangerBaseRate,
+  euroAudit,
 }: GeneralizationClientProps) {
   const [ltoTask, setLtoTask] = useState<"danger_10s" | "next_action">("danger_10s");
   const [euroCal, setEuroCal] = useState<"platt" | "raw">("platt");
@@ -56,6 +60,7 @@ export function GeneralizationClient({
   const ext = phase3.external_transfer_euro2024;
   const overlap = ext.team_overlap;
   const strata = ext.stratified_breakdown.strata;
+  const firstOobEvent = euroAudit.out_of_bounds_events?.[0];
 
   // Build Euro 2024 reliability series for all 5 models
   const euroReliabilitySeries = MODEL_ORDER.map((modelKey) => {
@@ -82,8 +87,9 @@ export function GeneralizationClient({
         </h1>
         <p className="text-base leading-6 text-muted-ink max-w-3xl">
           All five frozen model families are evaluated under two strict out-of-distribution tests:
-          4-group Leave-Teams-Out across Qatar 2022 (zero team overlap between train and test
-          matches) and direct zero-tuning transfer to all{" "}
+          4-group Leave-Teams-Out across Qatar 2022 (held-out teams are entirely absent from
+          training and internal validation; all matches involving any held-out team are excluded
+          from the training pool) and direct zero-tuning transfer to all{" "}
           <span className="mono-md text-on-surface tabular-nums">
             {ext.external_test_dataset.n_matches}
           </span>{" "}
@@ -100,14 +106,14 @@ export function GeneralizationClient({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <span className="mono-xs uppercase tracking-widest text-muted-ink">
-              LEVEL 2 VALIDATION · 4 DISJOINT 8-TEAM GROUPS (ZERO TEAM LEAKAGE)
+              LEVEL 2 VALIDATION · 4 DISJOINT 8-TEAM GROUPS (HELD-OUT TEAMS EXCLUDED FROM TRAINING)
             </span>
             <h2 className="headline-lg text-on-surface">
               Multi-Group Leave-Teams-Out on FIFA World Cup 2022
             </h2>
             <p className="text-sm text-muted-ink">
-              For each held-out 8-team group, every match involving any held-out team (including
-              knockout bridge matches) is excluded from training and internal validation.
+              Held-out teams are entirely absent from training and internal validation. All matches
+              involving any held-out team are excluded from the training pool.
             </p>
           </div>
 
@@ -458,9 +464,9 @@ export function GeneralizationClient({
                 <span className="mono-xs text-on-surface tabular-nums">
                   {formatPercent(wc22DangerBaseRate, 2)}
                 </span>
-                ). Because calibrators are frozen on WC 2022, probabilities remain remarkably well
-                aligned across the primary low-probability bins while upper bins reflect tournament
-                tempo differences.
+                ). Because calibrators are frozen on WC 2022, probabilities stay well aligned
+                across the primary low-probability bins while upper bins reflect tournament tempo
+                differences.
               </p>
             </div>
             <div className="flex flex-col gap-1.5 border-t border-rule-hairline pt-3 mono-xs">
@@ -483,6 +489,26 @@ export function GeneralizationClient({
             />
           </div>
         </div>
+
+        {/* 1-line Euro 2024 coordinate audit note */}
+        <p className="text-xs leading-5 text-muted-ink">
+          <span className="mono-xs uppercase text-on-surface">Euro 2024 coordinate audit:</span>{" "}
+          {euroAudit.total_out_of_bounds_coordinates} of{" "}
+          <span className="mono-xs tabular-nums text-on-surface">
+            {formatInt(euroAudit.total_coordinates_checked)}
+          </span>{" "}
+          checked coordinates falls outside [0, 120] x [0, 80]
+          {firstOobEvent
+            ? ` (match ${firstOobEvent.match_id}, raw (${formatFixed(firstOobEvent.raw_x, 1)}, ${formatFixed(firstOobEvent.raw_y, 1)}), kept unclipped and excluded from eligible sample sets)`
+            : ""}
+          .{" "}
+          <Link
+            href="/methodology/#euro2024-anomaly-provenance"
+            className="text-sequence-cobalt underline hover:text-on-surface"
+          >
+            Inspect Data Anomaly Provenance on Methodology →
+          </Link>
+        </p>
       </section>
 
       {/* SECTION 3: TRANSPARENT STRATIFIED BREAKDOWN (WC22-OVERLAPPING VS NON-WC22 TEAMS) */}

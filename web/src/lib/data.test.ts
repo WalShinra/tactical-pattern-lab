@@ -159,6 +159,15 @@ describe("Data loaders and real pre-computed artifacts", () => {
       shortHash(a1.matches_file_sha256),
       shortHash(a3.matches_file_sha256),
     ]);
+
+    expect(a3.out_of_bounds_events).toHaveLength(a3.total_out_of_bounds_coordinates);
+    const oob = a3.out_of_bounds_events?.[0];
+    expect(oob?.match_id).toBe(3938638);
+    expect(oob?.raw_x).toBe(120.1);
+    expect(oob?.raw_y).toBe(0.8);
+    expect(oob?.silent_clipping_applied).toBe(false);
+    expect(oob?.enters_danger_10s_eligible_set).toBe(false);
+    expect(oob?.enters_next_action_eligible_set).toBe(false);
   });
 });
 

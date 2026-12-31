@@ -99,12 +99,12 @@ export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps)
       {/* Twin-Strip Tufte Readout Directly Integrated Below Pitch */}
       <div className="grid grid-cols-12 border-t border-rule-hairline bg-surface-plot">
         {/* (A) Step-by-step Danger-10s probability curve */}
-        <div className="col-span-12 sm:col-span-6 p-4 border-b sm:border-b-0 sm:border-r border-rule-hairline flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="mono-xs uppercase text-muted-ink whitespace-nowrap">
+        <div className="col-span-12 sm:col-span-6 min-w-0 p-4 border-b sm:border-b-0 sm:border-r border-rule-hairline flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span className="mono-xs uppercase text-muted-ink">
               (A) DANGER-10S P̂
             </span>
-            <span className="mono-xs text-on-surface tabular-nums whitespace-nowrap">
+            <span className="mono-xs text-on-surface tabular-nums">
               {formatFixed(firstProb, 2)} → {formatFixed(peakProb, 2)}
             </span>
           </div>
@@ -185,14 +185,14 @@ export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps)
         </div>
 
         {/* (B) Transformer Event Occlusion attribution bars */}
-        <div className="col-span-12 sm:col-span-6 p-4 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="mono-xs uppercase text-muted-ink whitespace-nowrap">
+        <div className="col-span-12 sm:col-span-6 min-w-0 p-4 flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span className="mono-xs uppercase text-muted-ink">
               (B) OCCLUSION ΔP (#{lastEligible?.stepNum ?? 0})
             </span>
             <Link
               href="/replays/"
-              className="mono-xs text-sequence-cobalt hover:underline tabular-nums whitespace-nowrap"
+              className="mono-xs text-sequence-cobalt hover:underline tabular-nums max-w-full"
             >
               LAG 0 = {formatFixed(lag0ToLag1Ratio, 1)}× LAG 1
             </Link>

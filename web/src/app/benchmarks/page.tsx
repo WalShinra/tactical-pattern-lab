@@ -42,6 +42,9 @@ export default function BenchmarksPage() {
       }
       cnnCalAnalysis={phase2.danger_10s.models.temporal_cnn_1d.calibration_analysis}
       ablations={ablations}
+      transformerRawSeedStd={
+        phase2.danger_10s.models.small_causal_transformer.seed_mean_std.raw.pr_auc.std
+      }
       topShap={shap}
       dangerSamples={phase1.labeling.danger_distribution.total}
       nextActionSamples={phase1.labeling.next_action_distribution.total}

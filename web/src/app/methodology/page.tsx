@@ -254,10 +254,9 @@ export default function MethodologyPage() {
                 LEVEL 2 · 4-GROUP LEAVE-TEAMS-OUT (QATAR 2022)
               </span>
               <p className="text-sm leading-6 text-muted-ink">
-                The 32 World Cup teams are split into 4 disjoint 8-team groups (AB, CD, EF, GH). For
-                each held-out group, all matches involving any held-out team (in possession or as
-                opponent, including knockout bridge matches) are removed from training and internal
-                validation.
+                The 32 World Cup teams are split into 4 disjoint 8-team groups (AB, CD, EF, GH).
+                Held-out teams are entirely absent from training and internal validation. All
+                matches involving any held-out team are excluded from the training pool.
               </p>
             </div>
             <div className="py-3.5 flex flex-col gap-1">
@@ -462,6 +461,64 @@ export default function MethodologyPage() {
             </div>
           </div>
         </div>
+
+        {/* Data Anomaly Provenance (Euro 2024) */}
+        {euroAudit.out_of_bounds_events && euroAudit.out_of_bounds_events.length > 0 && (
+          <aside
+            id="euro2024-anomaly-provenance"
+            aria-label="Data Anomaly Provenance for UEFA Euro 2024"
+            className="border border-rule-structural border-l-4 border-l-tabular-amber bg-surface-plot p-5 flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="mono-xs uppercase tracking-widest text-tabular-amber">
+                DATA ANOMALY PROVENANCE (EURO 2024)
+              </span>
+              <span className="mono-xs text-muted-ink tabular-nums">
+                {euroAudit.total_out_of_bounds_coordinates} OF{" "}
+                {formatInt(euroAudit.total_coordinates_checked)} CHECKED COORDINATES · NO SILENT
+                CLIPPING
+              </span>
+            </div>
+
+            {euroAudit.out_of_bounds_events.map((ev) => (
+              <div key={ev.event_id} className="flex flex-col gap-2.5 text-sm leading-6 text-muted-ink">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 border-t border-b border-rule-hairline py-2.5 mono-xs tabular-nums">
+                  <div>
+                    <span className="text-muted-ink uppercase block">Match</span>
+                    <span className="text-on-surface">
+                      #{ev.match_id} · {ev.match_label}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-ink uppercase block">Event</span>
+                    <span className="text-on-surface">
+                      {ev.team_name} · {ev.event_type} ({ev.event_subtype}, {ev.shot_outcome}) at{" "}
+                      {String(ev.minute).padStart(2, "0")}:{String(ev.second).padStart(2, "0")} ·
+                      idx {ev.event_index}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-ink uppercase block">Raw Coordinate</span>
+                    <span className="text-danger-red font-semibold">
+                      ({formatFixed(ev.raw_x, 1)}, {formatFixed(ev.raw_y, 1)})
+                    </span>{" "}
+                    <span className="text-muted-ink">({ev.coordinate_field})</span>
+                  </div>
+                </div>
+                <p className="text-xs leading-5 text-muted-ink">
+                  <strong className="text-on-surface">Event ID:</strong>{" "}
+                  <code className="mono-xs text-on-surface">{ev.event_id}</code> (player:{" "}
+                  {ev.player_name}). <strong className="text-on-surface">Bounds check:</strong>{" "}
+                  {ev.violation_reason}
+                </p>
+                <p className="text-xs leading-5 text-muted-ink">
+                  <strong className="text-on-surface">Pipeline handling:</strong>{" "}
+                  {ev.pipeline_handling}
+                </p>
+              </div>
+            ))}
+          </aside>
+        )}
       </section>
     </div>
   );

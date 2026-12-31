@@ -124,9 +124,41 @@ export interface PretrainingAudit {
   match_sha256_manifest: Record<string, string>;
 }
 
+export interface OutOfBoundsEventRecord {
+  match_id: number;
+  match_label: string;
+  home_team: string;
+  away_team: string;
+  stage_name: string;
+  match_date: string;
+  event_id: string;
+  event_index: number;
+  period: number;
+  possession: number;
+  minute: number;
+  second: number;
+  timestamp: string;
+  team_name: string;
+  player_name: string;
+  event_type: string;
+  event_subtype: string;
+  shot_outcome: string;
+  coordinate_field: string;
+  raw_x: number;
+  raw_y: number;
+  violation_reason: string;
+  silent_clipping_applied: boolean;
+  enters_danger_10s_eligible_set: boolean;
+  danger_10s_exclusion_reason: string;
+  enters_next_action_eligible_set: boolean;
+  next_action_exclusion_reason: string;
+  pipeline_handling: string;
+}
+
 export interface Euro2024Audit extends PretrainingAudit {
   coordinate_canonicalization_frame: string;
   labeling: LabelingSummary;
+  out_of_bounds_events?: OutOfBoundsEventRecord[];
 }
 
 export interface CalibrationCurvesMap {
