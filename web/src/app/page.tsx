@@ -4,11 +4,14 @@ import { HeroReplayCard } from "@/components/HeroReplayCard";
 import {
   buildModelProgressionRows,
   getSiteGlobalCounts,
+  loadEuro2024CuratedReplays,
   loadPhase1Summary,
   loadPhase2Summary,
   loadWc22CuratedReplays,
+  loadWc22CuratedReplays360,
   loadWc22StpProfiles,
   selectHeroReplay,
+  sliceReplay360Data,
 } from "@/lib/data";
 import { formatCiInterval, formatFixed, formatInt, formatMeanStd, formatSigned } from "@/lib/format";
 
@@ -18,7 +21,11 @@ export default function OverviewPage() {
   const phase2 = loadPhase2Summary();
   const stpProfiles = loadWc22StpProfiles();
   const wcReplays = loadWc22CuratedReplays();
+  const euroReplays = loadEuro2024CuratedReplays();
+  const wcReplays360 = loadWc22CuratedReplays360();
   const heroReplay = selectHeroReplay(wcReplays);
+  const hero360 = sliceReplay360Data(heroReplay, wcReplays360);
+  const totalReplayCount = wcReplays.length + euroReplays.length;
 
   // Use raw OOF probabilities consistently for the primary progression table
   const progressionRows = buildModelProgressionRows(phase1, phase2, "raw");
@@ -133,7 +140,12 @@ export default function OverviewPage() {
 
         {/* Right (7 cols): Real Curated Qatar 2022 Sequence + Twin-Strip Tufte Readout */}
         <div className="col-span-12 lg:col-span-7 p-6 lg:p-10 xl:p-12 flex flex-col justify-center bg-surface">
-          <HeroReplayCard replay={heroReplay} lag0ToLag1Ratio={lag0ToLag1Ratio} />
+          <HeroReplayCard
+            replay={heroReplay}
+            data360={hero360}
+            lag0ToLag1Ratio={lag0ToLag1Ratio}
+            totalReplayCount={totalReplayCount}
+          />
         </div>
       </section>
 

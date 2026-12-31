@@ -22,13 +22,25 @@ const REQUIRED_FILES = [
   "phase2/ablations_summary.json",
   "phase2/stp_team_profiles.json",
   "phase2/curated_replays.json",
+  "phase2/curated_replays_360.json",
   "phase2/phase2_manifest.json",
   "phase3/phase3_summary.json",
   "phase3/euro2024_audit.json",
   "phase3/euro2024_stp_team_profiles.json",
   "phase3/euro2024_curated_replays.json",
+  "phase3/euro2024_curated_replays_360.json",
   "phase3/phase3_manifest.json",
 ];
+
+function summarize360Coverage(relPath) {
+  const fullPath = path.join(sourceResultsDir, relPath);
+  const parsed = JSON.parse(fs.readFileSync(fullPath, "utf-8"));
+  const frames = parsed?.frames ?? {};
+  const total = Object.keys(frames).length;
+  const matched = Object.values(frames).filter((v) => v !== null).length;
+  const pct = total > 0 ? ((matched / total) * 100).toFixed(1) : "0.0";
+  return `${parsed?.dataset ?? relPath}: ${matched}/${total} events (${pct}%)`;
+}
 
 function main() {
   if (!fs.existsSync(sourceResultsDir)) {
@@ -49,9 +61,13 @@ function main() {
     copiedCount += 1;
   }
 
+  const wc360 = summarize360Coverage("phase2/curated_replays_360.json");
+  const euro360 = summarize360Coverage("phase3/euro2024_curated_replays_360.json");
+
   console.log(
     `[sync-data] Synced ${copiedCount} real pre-computed artifacts from results/ to web/public/data/`,
   );
+  console.log(`[sync-data] StatsBomb 360 coverage -> ${wc360} | ${euro360}`);
 }
 
 main();

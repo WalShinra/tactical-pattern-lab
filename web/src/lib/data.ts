@@ -5,6 +5,7 @@ import type {
   CalibrationCurvesMap,
   CalibrationMethod,
   CuratedReplay,
+  CuratedReplays360File,
   Euro2024Audit,
   EuroDangerSequenceCalBlock,
   EuroDangerTabularCalBlock,
@@ -14,6 +15,7 @@ import type {
   Phase3Summary,
   PhaseManifest,
   PretrainingAudit,
+  Replay360Data,
   ReplayIndexItem,
   ShapFeatureEntry,
   SiteGlobalCounts,
@@ -79,6 +81,10 @@ export function loadWc22CuratedReplays(): CuratedReplay[] {
   return readJsonArtifact<CuratedReplay[]>("phase2/curated_replays.json");
 }
 
+export function loadWc22CuratedReplays360(): CuratedReplays360File {
+  return readJsonArtifact<CuratedReplays360File>("phase2/curated_replays_360.json");
+}
+
 export function loadPhase2Manifest(): PhaseManifest {
   return readJsonArtifact<PhaseManifest>("phase2/phase2_manifest.json");
 }
@@ -97,6 +103,25 @@ export function loadEuro2024StpProfiles(): StpTeamProfilesFile {
 
 export function loadEuro2024CuratedReplays(): CuratedReplay[] {
   return readJsonArtifact<CuratedReplay[]>("phase3/euro2024_curated_replays.json");
+}
+
+export function loadEuro2024CuratedReplays360(): CuratedReplays360File {
+  return readJsonArtifact<CuratedReplays360File>("phase3/euro2024_curated_replays_360.json");
+}
+
+export function sliceReplay360Data(
+  replay: CuratedReplay,
+  source: CuratedReplays360File,
+): Replay360Data {
+  const frames: Replay360Data["frames"] = {};
+  const players: Record<string, string | null> = {};
+  const matchId = replay.match.match_id;
+  for (const ev of replay.events) {
+    const key = `${matchId}:${ev.event_index}`;
+    frames[key] = source.frames[key] ?? null;
+    players[key] = source.players[key] ?? null;
+  }
+  return { frames, players };
 }
 
 export function loadPhase3Manifest(): PhaseManifest {

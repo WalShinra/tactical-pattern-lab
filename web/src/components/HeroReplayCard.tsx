@@ -1,109 +1,228 @@
+"use client";
+
 import Link from "next/link";
-import { PitchDiagram } from "@/components/PitchDiagram";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatedTacticalPitch } from "@/components/AnimatedTacticalPitch";
 import { formatFixed, formatSigned } from "@/lib/format";
-import type { CuratedReplay } from "@/lib/types";
+import {
+  buildReplayTimeline,
+  countReplay360Frames,
+  dangerProbabilityCss,
+  type EvaluatedPlaybackState,
+} from "@/lib/replayTimeline";
+import type { CuratedReplay, Replay360Data } from "@/lib/types";
 
 interface HeroReplayCardProps {
   replay: CuratedReplay;
+  data360: Replay360Data;
   lag0ToLag1Ratio: number;
+  totalReplayCount: number;
 }
 
-export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps) {
-  const eligible = replay.events
-    .map((ev, stepIdx) => ({ ev, stepNum: stepIdx + 1 }))
-    .filter(({ ev }) => ev.is_eligible_danger_event && ev.calibrated_danger_prob !== null);
+export function HeroReplayCard({
+  replay,
+  data360,
+  lag0ToLag1Ratio,
+  totalReplayCount,
+}: HeroReplayCardProps) {
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
+
+  const playheadLineRef = useRef<SVGLineElement | null>(null);
+  const playheadDotRef = useRef<SVGCircleElement | null>(null);
+  const liveProbSpanRef = useRef<HTMLSpanElement | null>(null);
+
+  const timeline = useMemo(() => buildReplayTimeline(replay), [replay]);
+  const coverage360 = useMemo(() => countReplay360Frames(replay, data360), [replay, data360]);
+  const has360 = coverage360.matched > 0;
+
+  // Respect prefers-reduced-motion: auto-play calm 0.75x loop only when motion is not reduced
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      setIsPlaying(true);
+      return;
+    }
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setIsPlaying(!mq.matches);
+    const onChange = (evt: MediaQueryListEvent) => {
+      if (evt.matches) {
+        setIsPlaying(false);
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const eligible = useMemo(
+    () =>
+      replay.events
+        .map((ev, stepIdx) => ({ ev, stepIdx, stepNum: stepIdx + 1 }))
+        .filter(({ ev }) => ev.is_eligible_danger_event && ev.calibrated_danger_prob !== null),
+    [replay.events],
+  );
 
   const firstProb = eligible[0]?.ev.calibrated_danger_prob ?? 0;
   const peakProb = replay.peak_danger_prob;
   const shotStep = replay.events.findIndex((e) => e.event_type === "Shot") + 1;
 
-  // Compute polyline coordinates for Danger-10s probability strip
-  const curveLeft = 22;
-  const curveRight = 258;
+  // Compute polyline coordinates for Danger-10s probability strip (mapped across full step axis so playhead tracks 1:1)
+  const curveLeft = 18;
+  const curveRight = 262;
   const curveTop = 16;
   const curveBottom = 58;
   const maxP = Math.max(0.5, ...eligible.map((x) => x.ev.calibrated_danger_prob ?? 0));
-  const curvePoints = eligible.map((item, idx) => {
-    const t = eligible.length > 1 ? idx / (eligible.length - 1) : 0.5;
-    const x = curveLeft + t * (curveRight - curveLeft);
-    const p = item.ev.calibrated_danger_prob ?? 0;
-    const y = curveBottom - (p / maxP) * (curveBottom - curveTop);
-    return { x, y, p, stepNum: item.stepNum, isPeak: p >= peakProb - 1e-6 };
-  });
+  const totalSteps = Math.max(1, replay.events.length);
+
+  const xForStep = useCallback(
+    (stepFloat: number) =>
+      totalSteps > 1
+        ? curveLeft + (stepFloat / (totalSteps - 1)) * (curveRight - curveLeft)
+        : (curveLeft + curveRight) / 2,
+    [totalSteps],
+  );
+  const yForProb = useCallback(
+    (p: number) => curveBottom - (Math.min(maxP, Math.max(0, p)) / maxP) * (curveBottom - curveTop),
+    [maxP],
+  );
+
+  const curvePoints = useMemo(
+    () =>
+      eligible.map((item) => {
+        const p = item.ev.calibrated_danger_prob ?? 0;
+        return {
+          x: xForStep(item.stepIdx),
+          y: yForProb(p),
+          p,
+          stepNum: item.stepNum,
+          isPeak: p >= peakProb - 1e-6,
+        };
+      }),
+    [eligible, peakProb, xForStep, yForProb],
+  );
+
+  const handlePlaybackFrame = useCallback(
+    (state: EvaluatedPlaybackState) => {
+      const px = xForStep(state.fractionalStep);
+      const py = yForProb(state.dangerProb);
+      if (playheadLineRef.current) {
+        playheadLineRef.current.setAttribute("x1", px.toFixed(2));
+        playheadLineRef.current.setAttribute("x2", px.toFixed(2));
+      }
+      if (playheadDotRef.current) {
+        playheadDotRef.current.setAttribute("cx", px.toFixed(2));
+        playheadDotRef.current.setAttribute("cy", py.toFixed(2));
+        playheadDotRef.current.setAttribute("fill", dangerProbabilityCss(state.dangerProb));
+      }
+      if (liveProbSpanRef.current) {
+        liveProbSpanRef.current.textContent = state.dangerProb.toFixed(2);
+      }
+    },
+    [xForStep, yForProb],
+  );
 
   // Extract faithful Transformer event occlusion attributions from the final eligible event
   const lastEligible = eligible[eligible.length - 1];
-  const eventIndexToStep = new Map(replay.events.map((e, i) => [e.event_index, i + 1]));
-  const occlusions = [...(lastEligible?.ev.occlusion_attributions ?? [])]
-    .sort((a, b) => Math.abs(b.delta_p) - Math.abs(a.delta_p))
-    .slice(0, 4);
+  const eventIndexToStep = useMemo(
+    () => new Map(replay.events.map((e, i) => [e.event_index, i + 1])),
+    [replay.events],
+  );
+  const occlusions = useMemo(
+    () =>
+      [...(lastEligible?.ev.occlusion_attributions ?? [])]
+        .sort((a, b) => Math.abs(b.delta_p) - Math.abs(a.delta_p))
+        .slice(0, 4),
+    [lastEligible],
+  );
   const maxAbsOcc = Math.max(0.01, ...occlusions.map((o) => Math.abs(o.delta_p)));
 
   return (
     <div className="w-full bg-surface-plot border border-rule-structural flex flex-col">
       {/* Diagram Header Bar */}
-      <div className="px-4 py-2.5 border-b border-rule-hairline flex flex-wrap items-center justify-between gap-3 bg-surface">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="mono-xs uppercase text-on-surface tabular-nums">
-            QATAR 2022 · {replay.match.home_team.toUpperCase()} VS{" "}
-            {replay.match.away_team.toUpperCase()} · POSS #{replay.possession} (
-            {replay.possession_team_name.toUpperCase()})
-          </span>
-          <span className="mono-xs text-muted-ink tabular-nums">
-            PEAK P̂: <strong className="text-danger-red">{formatFixed(peakProb, 2)}</strong>
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1 mono-xs text-pitch-emerald">
-            <svg className="w-4 h-2" viewBox="0 0 16 8" aria-hidden="true">
-              <line x1="0" y1="4" x2="12" y2="4" stroke="#047857" strokeWidth="1.5" />
-              <polygon points="12,1.5 16,4 12,6.5" fill="#047857" />
-            </svg>
-            Pass
-          </span>
-          <span className="inline-flex items-center gap-1 mono-xs text-sequence-cobalt">
-            <svg className="w-4 h-2" viewBox="0 0 16 8" aria-hidden="true">
-              <line
-                x1="0"
-                y1="4"
-                x2="12"
-                y2="4"
-                stroke="#2563EB"
-                strokeWidth="1.5"
-                strokeDasharray="2.5 2"
+      <div className="px-4 py-2.5 border-b border-rule-hairline flex flex-wrap items-center justify-between gap-2 bg-surface">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {has360 && (
+            <span className="inline-flex items-center gap-1.5 px-1.5 py-0.5 border border-pitch-emerald bg-surface-plot mono-xs text-pitch-emerald uppercase">
+              <span
+                className="w-1.5 h-1.5 bg-pitch-emerald inline-block"
+                aria-hidden="true"
               />
-              <polygon points="12,1.5 16,4 12,6.5" fill="#2563EB" />
-            </svg>
-            Carry
-          </span>
-          {shotStep > 0 && (
-            <span className="inline-flex items-center gap-1 mono-xs text-danger-red">
-              <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" aria-hidden="true">
-                <circle cx="5" cy="5" r="3.5" fill="#DC2626" />
-              </svg>
-              Shot (#{shotStep})
+              360° LIVE REPLAY
             </span>
           )}
+          <span className="mono-xs uppercase text-on-surface tabular-nums">
+            QATAR 2022 · {replay.match.home_team.toUpperCase()} VS{" "}
+            {replay.match.away_team.toUpperCase()} · POSS #{replay.possession}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <span className="mono-xs text-muted-ink tabular-nums">
+            P̂{" "}
+            <span ref={liveProbSpanRef} className="text-on-surface font-semibold">
+              {formatFixed(firstProb, 2)}
+            </span>{" "}
+            / <strong className="text-danger-red">{formatFixed(peakProb, 2)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsPlaying((p) => !p)}
+            className="px-2.5 py-1 border border-primary bg-surface-plot hover:bg-surface mono-xs text-on-surface transition-colors duration-100"
+          >
+            {isPlaying ? "Pause" : "Play"}
+          </button>
+          <Link
+            href="/replays/"
+            className="mono-xs text-sequence-cobalt hover:underline whitespace-nowrap"
+          >
+            Inspect {totalReplayCount} replays →
+          </Link>
         </div>
       </div>
 
-      {/* 2D Half-Pitch SVG Diagram (100% real StatsBomb coordinates) */}
-      <div className="p-4 bg-surface-plot">
-        <PitchDiagram
-          events={replay.events}
+      {/* Animated 60 fps 2D Half-Pitch Canvas (100% real StatsBomb + 360 coordinates) */}
+      <div className="p-3 bg-surface-plot">
+        <AnimatedTacticalPitch
+          replay={replay}
+          data360={data360}
+          timeline={timeline}
           mode="half"
-          ariaLabel={`2D half-pitch diagram showing Qatar 2022 ${replay.match.home_team} vs ${replay.match.away_team} possession ${replay.possession} (${replay.total_events} events)`}
+          isPlaying={isPlaying}
+          speed={0.75}
+          loop={true}
+          activeStepIndex={activeStepIdx}
+          show360Players={has360}
+          showCameraCone={has360}
+          showAttention={false}
+          showMissing360Badge={true}
+          compact={true}
+          onStepChange={setActiveStepIdx}
+          onPlaybackFrame={handlePlaybackFrame}
+          ariaLabel={`Animated 2D half-pitch tactical replay showing Qatar 2022 ${replay.match.home_team} vs ${replay.match.away_team} possession ${replay.possession} (${replay.total_events} events, ${coverage360.matched} real StatsBomb 360 freeze-frames)`}
         />
+        <div className="mt-2 pt-2 border-t border-rule-hairline flex flex-wrap items-center justify-between gap-2 mono-xs text-muted-ink">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-pitch-emerald">Solid: Pass</span>
+            <span className="text-sequence-cobalt">Dashed: Carry</span>
+            {shotStep > 0 && <span className="text-danger-red">Shot (#{shotStep})</span>}
+            {has360 && (
+              <span className="text-on-surface">
+                360: {coverage360.matched}/{coverage360.total} frames
+              </span>
+            )}
+          </div>
+          <span className="tabular-nums">
+            Step {activeStepIdx + 1}/{replay.events.length} ·{" "}
+            {replay.events[activeStepIdx]?.event_type ?? "—"}
+          </span>
+        </div>
       </div>
 
       {/* Twin-Strip Tufte Readout Directly Integrated Below Pitch */}
       <div className="grid grid-cols-12 border-t border-rule-hairline bg-surface-plot">
-        {/* (A) Step-by-step Danger-10s probability curve */}
+        {/* (A) Step-by-step Danger-10s probability curve with live moving playhead */}
         <div className="col-span-12 sm:col-span-6 min-w-0 p-4 border-b sm:border-b-0 sm:border-r border-rule-hairline flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-            <span className="mono-xs uppercase text-muted-ink">
-              (A) DANGER-10S P̂
-            </span>
+            <span className="mono-xs uppercase text-muted-ink">(A) DANGER-10S P̂</span>
             <span className="mono-xs text-on-surface tabular-nums">
               {formatFixed(firstProb, 2)} → {formatFixed(peakProb, 2)}
             </span>
@@ -124,6 +243,16 @@ export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps)
               strokeWidth="1"
               strokeDasharray="2 2"
             />
+            <line
+              ref={playheadLineRef}
+              x1={xForStep(0)}
+              y1={curveTop - 4}
+              x2={xForStep(0)}
+              y2={curveBottom + 2}
+              stroke="#0F172A"
+              strokeWidth="1.2"
+              strokeDasharray="2 2"
+            />
             <polyline
               fill="none"
               stroke="#047857"
@@ -135,7 +264,7 @@ export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps)
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={pt.isPeak ? 3.5 : 2.5}
+                  r={pt.isPeak ? 3.5 : 2.3}
                   fill={pt.isPeak ? "#DC2626" : "#047857"}
                 />
                 <text
@@ -151,36 +280,15 @@ export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps)
                 </text>
               </g>
             ))}
-            {curvePoints.length > 0 && (
-              <>
-                <text
-                  x={curvePoints[0].x}
-                  y={curvePoints[0].y - 6}
-                  fill="#475569"
-                  fontFamily="var(--font-jetbrains-mono), monospace"
-                  fontSize="8"
-                  textAnchor="start"
-                >
-                  {formatFixed(firstProb, 2)}
-                </text>
-                {(() => {
-                  const peakPt = curvePoints.find((pt) => pt.isPeak) ?? curvePoints[curvePoints.length - 1];
-                  return (
-                    <text
-                      x={Math.min(264, peakPt.x + 6)}
-                      y={Math.max(10, peakPt.y - 5)}
-                      fill="#DC2626"
-                      fontFamily="var(--font-jetbrains-mono), monospace"
-                      fontSize="8"
-                      fontWeight="600"
-                      textAnchor="middle"
-                    >
-                      {formatFixed(peakPt.p, 2)}
-                    </text>
-                  );
-                })()}
-              </>
-            )}
+            <circle
+              ref={playheadDotRef}
+              cx={xForStep(0)}
+              cy={yForProb(firstProb)}
+              r={4}
+              fill="#047857"
+              stroke="#FFFFFF"
+              strokeWidth="1.25"
+            />
           </svg>
         </div>
 
@@ -209,14 +317,13 @@ export function HeroReplayCard({ replay, lag0ToLag1Ratio }: HeroReplayCardProps)
                 const y = 5 + rowIdx * 14;
                 const barW = Math.max(4, (Math.abs(item.delta_p) / maxAbsOcc) * 140);
                 const isTop = rowIdx === 0;
-                const barColor =
-                  isTop
-                    ? "#DC2626"
-                    : item.event_type === "Carry"
-                      ? "#2563EB"
-                      : item.delta_p >= 0
-                        ? "#047857"
-                        : "#64748B";
+                const barColor = isTop
+                  ? "#DC2626"
+                  : item.event_type === "Carry"
+                    ? "#2563EB"
+                    : item.delta_p >= 0
+                      ? "#047857"
+                      : "#64748B";
                 return (
                   <g key={`occ-${item.event_index}-${item.slot}`}>
                     <text x={2} y={y + 6.5}>

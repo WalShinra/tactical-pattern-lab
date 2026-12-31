@@ -1,16 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { PitchDiagram } from "@/components/PitchDiagram";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatedTacticalPitch } from "@/components/AnimatedTacticalPitch";
+import {
+  exportReplayToWebm,
+  isWebmExportSupported,
+} from "@/lib/exportWebm";
 import { formatFixed, formatInt, formatPercent, formatSigned } from "@/lib/format";
+import {
+  buildReplayTimeline,
+  countReplay360Frames,
+  dangerProbabilityCss,
+  lookup360Frame,
+  lookupEventPlayer,
+  type EvaluatedPlaybackState,
+} from "@/lib/replayTimeline";
 import type {
   CuratedReplay,
+  CuratedReplays360File,
+  Replay360Data,
   ReplayIndexItem,
   StpTeamProfilesFile,
 } from "@/lib/types";
 
 interface ReplaysClientProps {
   initialReplay: CuratedReplay;
+  initialReplay360: Replay360Data;
   replayIndex: ReplayIndexItem[];
   wc22Stp: StpTeamProfilesFile;
   euro24Stp: StpTeamProfilesFile;
@@ -18,27 +33,45 @@ interface ReplaysClientProps {
 
 type CompetitionFilter = "all" | "wc2022" | "euro2024";
 type TeamSortKey = "mean_stp" | "sum_positive_stp" | "positive_stp_rate" | "mean_danger_prob";
+const SPEED_OPTIONS = [0.5, 1, 1.5, 2] as const;
 
 export function ReplaysClient({
   initialReplay,
+  initialReplay360,
   replayIndex,
   wc22Stp,
   euro24Stp,
 }: ReplaysClientProps) {
   const [compFilter, setCompFilter] = useState<CompetitionFilter>("all");
   const [selectedKey, setSelectedKey] = useState<string>(`wc2022:${initialReplay.replay_id}`);
-  const [activeStepIdx, setActiveStepIdx] = useState<number>(() => {
-    const lastEligible = initialReplay.events
-      .map((e, i) => ({ e, i }))
-      .filter(({ e }) => e.is_eligible_danger_event)
-      .pop();
-    return lastEligible ? lastEligible.i : initialReplay.events.length - 1;
-  });
+  const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
+  const [seekNonce, setSeekNonce] = useState<number>(0);
+
+  // Playback engine controls
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [loop, setLoop] = useState<boolean>(true);
+  const [speed, setSpeed] = useState<number>(1);
+  const [show360Players, setShow360Players] = useState<boolean>(true);
+  const [showCameraCone, setShowCameraCone] = useState<boolean>(true);
   const [showAttention, setShowAttention] = useState<boolean>(false);
 
-  // Lazy-loaded full replay banks from static /data/ JSON files
+  // WebM video export state
+  const [webmSupported, setWebmSupported] = useState<boolean>(false);
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+
+  // 60 fps SVG playhead refs (zero React re-renders per frame)
+  const chartPlayheadLineRef = useRef<SVGLineElement | null>(null);
+  const chartPlayheadDotRef = useRef<SVGCircleElement | null>(null);
+  const liveProbBadgeRef = useRef<HTMLSpanElement | null>(null);
+
+  // Lazy-loaded full replay & 360 banks from static /data/ JSON files
   const [wc22Bank, setWc22Bank] = useState<CuratedReplay[]>([initialReplay]);
   const [euro24Bank, setEuro24Bank] = useState<CuratedReplay[]>([]);
+  const [wc22Bank360, setWc22Bank360] = useState<Replay360Data>(initialReplay360);
+  const [euro24Bank360, setEuro24Bank360] = useState<Replay360Data | null>(null);
   const [loadingBank, setLoadingBank] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -47,13 +80,22 @@ export function ReplaysClient({
   const [teamSort, setTeamSort] = useState<TeamSortKey>("mean_stp");
 
   useEffect(() => {
+    setWebmSupported(isWebmExportSupported());
+    return () => {
+      exportAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     async function hydrateBanks() {
       setLoadingBank(true);
       try {
-        const [wcRes, euroRes] = await Promise.all([
+        const [wcRes, euroRes, wc360Res, euro360Res] = await Promise.all([
           fetch("/data/phase2/curated_replays.json"),
           fetch("/data/phase3/euro2024_curated_replays.json"),
+          fetch("/data/phase2/curated_replays_360.json"),
+          fetch("/data/phase3/euro2024_curated_replays_360.json"),
         ]);
         if (!wcRes.ok || !euroRes.ok) {
           throw new Error("Could not load static replay JSON datasets.");
@@ -62,9 +104,22 @@ export function ReplaysClient({
           CuratedReplay[],
           CuratedReplay[],
         ];
+        const wc360Data = wc360Res.ok
+          ? ((await wc360Res.json()) as CuratedReplays360File)
+          : null;
+        const euro360Data = euro360Res.ok
+          ? ((await euro360Res.json()) as CuratedReplays360File)
+          : null;
+
         if (!cancelled) {
           setWc22Bank(wcData);
           setEuro24Bank(euroData);
+          if (wc360Data) {
+            setWc22Bank360({ frames: wc360Data.frames, players: wc360Data.players });
+          }
+          if (euro360Data) {
+            setEuro24Bank360({ frames: euro360Data.frames, players: euro360Data.players });
+          }
           setLoadError(null);
         }
       } catch (err) {
@@ -86,33 +141,91 @@ export function ReplaysClient({
     return replayIndex.filter((r) => r.competition === compFilter);
   }, [compFilter, replayIndex]);
 
+  const currentComp = selectedKey.startsWith("euro2024:") ? "euro2024" : "wc2022";
+
   const currentReplay = useMemo(() => {
-    const [comp, idStr] = selectedKey.split(":");
+    const [, idStr] = selectedKey.split(":");
     const id = Number(idStr);
-    const source = comp === "euro2024" ? euro24Bank : wc22Bank;
+    const source = currentComp === "euro2024" ? euro24Bank : wc22Bank;
     return source.find((r) => r.replay_id === id) ?? initialReplay;
-  }, [selectedKey, wc22Bank, euro24Bank, initialReplay]);
+  }, [selectedKey, currentComp, wc22Bank, euro24Bank, initialReplay]);
+
+  const current360Data = currentComp === "euro2024" ? euro24Bank360 : wc22Bank360;
+  const timeline = useMemo(() => buildReplayTimeline(currentReplay), [currentReplay]);
+  const coverage360 = useMemo(
+    () => countReplay360Frames(currentReplay, current360Data),
+    [currentReplay, current360Data],
+  );
+  const hasAny360 = coverage360.matched > 0;
 
   const clampedStepIdx = Math.min(activeStepIdx, Math.max(0, currentReplay.events.length - 1));
   const activeEvent = currentReplay.events[clampedStepIdx];
+  const activePlayerName = activeEvent
+    ? lookupEventPlayer(current360Data, currentReplay.match.match_id, activeEvent.event_index)
+    : null;
+  const activeHas360 = activeEvent
+    ? lookup360Frame(current360Data, currentReplay.match.match_id, activeEvent.event_index) !== null
+    : false;
+
+  function jumpToStep(stepIdx: number, pause = true) {
+    const clamped = Math.min(Math.max(0, stepIdx), Math.max(0, currentReplay.events.length - 1));
+    if (pause) setIsPlaying(false);
+    setActiveStepIdx(clamped);
+    setSeekNonce((n) => n + 1);
+  }
+
+  function handleRestart() {
+    setActiveStepIdx(0);
+    setSeekNonce((n) => n + 1);
+    setIsPlaying(true);
+  }
 
   function selectReplay(item: ReplayIndexItem) {
+    exportAbortRef.current?.abort();
+    setExportProgress(null);
+    setExportMessage(null);
+    setExportError(null);
+    setIsPlaying(false);
     const key = `${item.competition}:${item.replay_id}`;
     setSelectedKey(key);
-    const source = item.competition === "euro2024" ? euro24Bank : wc22Bank;
-    const found = source.find((r) => r.replay_id === item.replay_id);
-    if (found) {
-      const lastElig = found.events
-        .map((e, i) => ({ e, i }))
-        .filter(({ e }) => e.is_eligible_danger_event)
-        .pop();
-      setActiveStepIdx(lastElig ? lastElig.i : found.events.length - 1);
-    } else {
-      setActiveStepIdx(0);
+    setActiveStepIdx(0);
+    setSeekNonce((n) => n + 1);
+  }
+
+  async function handleExportWebm() {
+    if (exportProgress !== null) {
+      exportAbortRef.current?.abort();
+      setExportProgress(null);
+      return;
+    }
+    setIsPlaying(false);
+    setExportError(null);
+    setExportMessage(null);
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExportProgress(0);
+    try {
+      const filename = await exportReplayToWebm({
+        replay: currentReplay,
+        data360: current360Data,
+        show360Players: show360Players && hasAny360,
+        showCameraCone: showCameraCone && hasAny360,
+        showAttention,
+        onProgress: (pct) => setExportProgress(pct),
+        signal: controller.signal,
+      });
+      setExportMessage(`Saved ${filename}`);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setExportError(err instanceof Error ? err.message : "Failed to record WebM video.");
+      }
+    } finally {
+      setExportProgress(null);
+      exportAbortRef.current = null;
     }
   }
 
-  // Timeline series across the active replay
+  // Timeline series & chart geometry
   const timelineEvents = useMemo(
     () =>
       currentReplay.events.map((ev, idx) => ({
@@ -126,13 +239,62 @@ export function ReplaysClient({
     [currentReplay],
   );
 
+  const chartW = 420;
+  const chartH = 165;
+  const padL = 34;
+  const padR = 14;
+  const probTop = 14;
+  const probBottom = 86;
+  const stpMid = 128;
+  const stpHalfH = 26;
+  const maxP = useMemo(
+    () => Math.max(0.4, ...timelineEvents.map((e) => (e.prob !== null ? e.prob : 0))),
+    [timelineEvents],
+  );
+  const maxStp = useMemo(
+    () => Math.max(0.05, ...timelineEvents.map((e) => (e.stp !== null ? Math.abs(e.stp) : 0))),
+    [timelineEvents],
+  );
+
+  const xForStep = useCallback(
+    (stepFloat: number) =>
+      timelineEvents.length > 1
+        ? padL + (stepFloat / (timelineEvents.length - 1)) * (chartW - padL - padR)
+        : (padL + chartW - padR) / 2,
+    [timelineEvents.length],
+  );
+  const yForProb = useCallback(
+    (p: number) => probBottom - (Math.min(maxP, Math.max(0, p)) / maxP) * (probBottom - probTop),
+    [maxP],
+  );
+
+  const handlePlaybackFrame = useCallback(
+    (state: EvaluatedPlaybackState) => {
+      const px = xForStep(state.fractionalStep);
+      const py = yForProb(state.dangerProb);
+      if (chartPlayheadLineRef.current) {
+        chartPlayheadLineRef.current.setAttribute("x1", px.toFixed(2));
+        chartPlayheadLineRef.current.setAttribute("x2", px.toFixed(2));
+      }
+      if (chartPlayheadDotRef.current) {
+        chartPlayheadDotRef.current.setAttribute("cx", px.toFixed(2));
+        chartPlayheadDotRef.current.setAttribute("cy", py.toFixed(2));
+        chartPlayheadDotRef.current.setAttribute("fill", dangerProbabilityCss(state.dangerProb));
+      }
+      if (liveProbBadgeRef.current) {
+        liveProbBadgeRef.current.textContent = state.dangerProb.toFixed(3);
+        liveProbBadgeRef.current.style.color = dangerProbabilityCss(state.dangerProb);
+      }
+    },
+    [xForStep, yForProb],
+  );
+
   // Active event occlusion & descriptive attention
   const eventIndexToStep = useMemo(
     () => new Map(currentReplay.events.map((e, i) => [e.event_index, i + 1])),
     [currentReplay],
   );
 
-  // If active event is ineligible (e.g. Shot or opponent Pressure), find the most recent eligible event for attribution display
   const attributionSourceEvent = useMemo(() => {
     if (activeEvent?.occlusion_attributions && activeEvent.occlusion_attributions.length > 0) {
       return { event: activeEvent, stepNum: clampedStepIdx + 1, inherited: false };
@@ -164,17 +326,18 @@ export function ReplaysClient({
       {/* Page Header */}
       <section className="p-6 lg:p-10 xl:p-12 border-b border-rule-structural bg-surface flex flex-col gap-3">
         <span className="mono-xs uppercase tracking-widest text-pitch-emerald">
-          03 · PITCH REPLAY 2D · CURATED REAL POSSESSION SEQUENCES
+          03 · PITCH REPLAY 2D · 60 FPS ANIMATED TACTICAL CANVAS &amp; STATSBOMB 360
         </span>
         <h1 className="display-xl text-on-surface">
           Interactive 2D Tactical Pitch &amp; Attribution Explorer
         </h1>
         <p className="text-base leading-6 text-muted-ink max-w-3xl">
-          Inspect all <span className="mono-md text-on-surface tabular-nums">{replayIndex.length}</span>{" "}
+          Inspect all{" "}
+          <span className="mono-md text-on-surface tabular-nums">{replayIndex.length}</span>{" "}
           pre-computed curated possessions (20 out-of-fold FIFA World Cup 2022 sequences and 10
-          zero-tuning UEFA Euro 2024 sequences). Scrub step by step across canonical StatsBomb 120×80
-          coordinates with Platt-calibrated Danger-10s probabilities, same-possession STP deltas,
-          and faithful Transformer event occlusion.
+          zero-tuning UEFA Euro 2024 sequences) with real StatsBomb 360 player freeze-frames,
+          Platt-calibrated Danger-10s radial halos, faithful Transformer event occlusion, and
+          client-side 1280×720 WebM clip export.
         </p>
       </section>
 
@@ -185,7 +348,7 @@ export function ReplaysClient({
           <div className="p-4 border-b border-rule-hairline flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="mono-xs uppercase text-muted-ink">COMPETITION FILTER</span>
-              {loadingBank && <span className="mono-xs text-muted-ink">Loading banks...</span>}
+              {loadingBank && <span className="mono-xs text-muted-ink">Loading 360 banks...</span>}
             </div>
             <div role="group" aria-label="Competition filter" className="grid grid-cols-3 border border-primary">
               {(
@@ -225,7 +388,7 @@ export function ReplaysClient({
             )}
           </div>
 
-          <div className="max-h-[680px] overflow-y-auto divide-y divide-rule-hairline bg-surface-plot">
+          <div className="max-h-[760px] overflow-y-auto divide-y divide-rule-hairline bg-surface-plot">
             {filteredIndex.map((item) => {
               const key = `${item.competition}:${item.replay_id}`;
               const isSelected = key === selectedKey;
@@ -270,9 +433,9 @@ export function ReplaysClient({
           </div>
         </aside>
 
-        {/* Right Interactive Pitch + Step Scrubber + Twin Readout */}
+        {/* Right Interactive Pitch + 60 fps Transport Bar + Twin Readout */}
         <div className="col-span-12 lg:col-span-8 p-6 lg:p-8 flex flex-col gap-5 bg-surface">
-          {/* Replay Metadata Header */}
+          {/* Replay Metadata Header & Animated Pitch Card */}
           <div className="border border-rule-structural bg-surface-plot">
             <div className="px-4 py-3 border-b border-rule-hairline bg-surface flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
@@ -288,7 +451,10 @@ export function ReplaysClient({
                   {currentReplay.possession_team_name} Possession #{currentReplay.possession}
                 </h2>
               </div>
-              <div className="flex items-center gap-3 mono-xs tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 mono-xs tabular-nums">
+                <span className="px-2 py-1 border border-rule-structural bg-surface-plot text-on-surface">
+                  360: {coverage360.matched}/{coverage360.total} frames
+                </span>
                 <span className="px-2 py-1 border border-rule-structural bg-surface-plot text-on-surface">
                   {currentReplay.play_pattern}
                 </span>
@@ -304,52 +470,189 @@ export function ReplaysClient({
               </div>
             </div>
 
-            {/* Full 120x80 StatsBomb Pitch SVG */}
+            {/* Full 120x80 Retina-DPR 60 fps Animated Tactical Canvas */}
             <div className="p-4 bg-surface-plot">
-              <PitchDiagram
-                events={currentReplay.events}
+              <AnimatedTacticalPitch
+                replay={currentReplay}
+                data360={current360Data}
+                timeline={timeline}
                 mode="full"
+                isPlaying={isPlaying}
+                speed={speed}
+                loop={loop}
                 activeStepIndex={clampedStepIdx}
-                onSelectStep={(idx) => setActiveStepIdx(idx)}
-                ariaLabel={`Full 120 by 80 StatsBomb pitch diagram for ${currentReplay.match.home_team} vs ${currentReplay.match.away_team}, possession ${currentReplay.possession}, active step ${clampedStepIdx + 1} of ${currentReplay.events.length}`}
+                seekNonce={seekNonce}
+                show360Players={show360Players && hasAny360}
+                showCameraCone={showCameraCone && hasAny360}
+                showAttention={showAttention}
+                showMissing360Badge={show360Players}
+                onStepChange={setActiveStepIdx}
+                onPlaybackFrame={handlePlaybackFrame}
+                onPlaybackEnd={() => setIsPlaying(false)}
+                onSelectStep={(idx) => jumpToStep(idx, true)}
+                ariaLabel={`Animated 120 by 80 StatsBomb tactical pitch for ${currentReplay.match.home_team} vs ${currentReplay.match.away_team}, possession ${currentReplay.possession}, active step ${clampedStepIdx + 1} of ${currentReplay.events.length}`}
               />
             </div>
 
-            {/* Legend & Scrubber Controls */}
+            {/* 60 fps Playback Controls, Overlays, Export & Scrubber */}
             <div className="px-4 py-3 border-t border-rule-hairline bg-surface flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Row 1: Primary Transport + Speed + Export Clip (.webm) */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsPlaying((p) => !p)}
+                    className="px-3 py-1.5 border border-primary bg-primary text-on-primary mono-xs hover:bg-muted-ink hover:border-muted-ink transition-colors duration-100"
+                  >
+                    {isPlaying ? "Pause" : "Play"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRestart}
+                    className="px-2.5 py-1.5 border border-primary bg-surface-plot mono-xs text-on-surface hover:bg-surface"
+                  >
+                    Restart
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={loop}
+                    onClick={() => setLoop((l) => !l)}
+                    className={`px-2.5 py-1.5 border border-primary mono-xs transition-colors duration-100 ${
+                      loop
+                        ? "bg-pitch-emerald border-pitch-emerald text-on-pitch-emerald"
+                        : "bg-surface-plot text-on-surface hover:bg-surface"
+                    }`}
+                  >
+                    Loop {loop ? "ON" : "OFF"}
+                  </button>
+
+                  <div
+                    role="group"
+                    aria-label="Playback speed"
+                    className="inline-flex border border-primary ml-1"
+                  >
+                    {SPEED_OPTIONS.map((opt, idx) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        aria-pressed={speed === opt}
+                        onClick={() => setSpeed(opt)}
+                        className={`px-2 py-1.5 mono-xs tabular-nums transition-colors duration-100 ${
+                          idx > 0 ? "border-l border-primary" : ""
+                        } ${
+                          speed === opt
+                            ? "bg-primary text-on-primary"
+                            : "bg-surface-plot text-on-surface hover:bg-surface"
+                        }`}
+                      >
+                        {opt}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Client-side HD WebM Export */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setActiveStepIdx((i) => Math.max(0, i - 1))}
+                    onClick={handleExportWebm}
+                    disabled={!webmSupported}
+                    title={
+                      webmSupported
+                        ? "Record 1280×720 HD WebM clip at 1x speed (Canvas.captureStream + MediaRecorder)"
+                        : "WebM export requires browser MediaRecorder and Canvas.captureStream support"
+                    }
+                    className={`px-3 py-1.5 border mono-xs tabular-nums transition-colors duration-100 ${
+                      exportProgress !== null
+                        ? "border-danger-red bg-danger-red text-on-danger-red"
+                        : "border-primary bg-surface-plot text-on-surface hover:bg-surface disabled:opacity-45 disabled:cursor-not-allowed"
+                    }`}
+                  >
+                    {exportProgress !== null
+                      ? `Recording ${exportProgress}%...`
+                      : "Export Clip (.webm)"}
+                  </button>
+                </div>
+              </div>
+
+              {(exportMessage || exportError) && (
+                <div
+                  role={exportError ? "alert" : "status"}
+                  className={`mono-xs ${exportError ? "text-danger-red" : "text-pitch-emerald"}`}
+                >
+                  {exportError ?? exportMessage}
+                </div>
+              )}
+
+              {/* Row 2: Overlay Toggles & Step Navigation */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-rule-hairline">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => jumpToStep(clampedStepIdx - 1, true)}
                     disabled={clampedStepIdx === 0}
-                    className="px-3 py-1 border border-primary bg-surface-plot mono-xs text-on-surface disabled:opacity-40 hover:bg-surface"
+                    className="px-2.5 py-1 border border-rule-structural bg-surface-plot mono-xs text-on-surface disabled:opacity-40 hover:bg-surface"
                   >
                     ← Prev
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setActiveStepIdx((i) => Math.min(currentReplay.events.length - 1, i + 1))
-                    }
+                    onClick={() => jumpToStep(clampedStepIdx + 1, true)}
                     disabled={clampedStepIdx >= currentReplay.events.length - 1}
-                    className="px-3 py-1 border border-primary bg-surface-plot mono-xs text-on-surface disabled:opacity-40 hover:bg-surface"
+                    className="px-2.5 py-1 border border-rule-structural bg-surface-plot mono-xs text-on-surface disabled:opacity-40 hover:bg-surface"
                   >
                     Next →
                   </button>
-                  <span className="mono-sm text-on-surface tabular-nums ml-2">
+                  <span className="mono-sm text-on-surface tabular-nums ml-1">
                     Step {clampedStepIdx + 1} / {currentReplay.events.length}
+                  </span>
+                  <span className="mono-xs text-muted-ink tabular-nums">
+                    · Live P̂{" "}
+                    <span ref={liveProbBadgeRef} className="font-semibold text-pitch-emerald">
+                      {formatFixed(
+                        activeEvent?.calibrated_danger_prob ??
+                          timeline.probAnchors[clampedStepIdx] ??
+                          0,
+                        3,
+                      )}
+                    </span>
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 mono-xs">
-                  <span className="text-pitch-emerald">Solid: Pass/Action</span>
-                  <span className="text-sequence-cobalt">Dashed: Carry</span>
-                  <span className="text-danger-red">Red: Shot</span>
-                  <span className="text-tabular-amber">Amber: Opponent</span>
+                <div className="flex flex-wrap items-center gap-4 mono-xs">
+                  <label className="inline-flex items-center gap-1.5 text-on-surface cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={show360Players && hasAny360}
+                      disabled={!hasAny360}
+                      onChange={(e) => setShow360Players(e.target.checked)}
+                      className="accent-sequence-cobalt"
+                    />
+                    <span>360 Players</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-on-surface cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showCameraCone && show360Players && hasAny360}
+                      disabled={!hasAny360 || !show360Players}
+                      onChange={(e) => setShowCameraCone(e.target.checked)}
+                      className="accent-primary"
+                    />
+                    <span>Camera Cone</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-sequence-cobalt cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showAttention}
+                      onChange={(e) => setShowAttention(e.target.checked)}
+                      className="accent-sequence-cobalt"
+                    />
+                    <span>Show descriptive attention</span>
+                  </label>
                 </div>
               </div>
 
+              {/* Row 3: Step Scrubber */}
               <div className="flex items-center gap-3">
                 <label htmlFor="replay-step-slider" className="mono-xs text-muted-ink shrink-0">
                   Scrub event
@@ -360,24 +663,44 @@ export function ReplaysClient({
                   min={0}
                   max={Math.max(0, currentReplay.events.length - 1)}
                   value={clampedStepIdx}
-                  onChange={(e) => setActiveStepIdx(Number(e.target.value))}
+                  onChange={(e) => jumpToStep(Number(e.target.value), true)}
                   className="w-full accent-primary cursor-pointer"
                 />
+              </div>
+
+              {/* Legend Row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 mono-xs text-muted-ink">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-pitch-emerald">Solid: Pass</span>
+                  <span className="text-sequence-cobalt">Dashed: Carry / Attackers (360)</span>
+                  <span className="text-danger-red">Red: Shot / Peak Δp</span>
+                  <span className="text-tabular-amber">Amber: Opponent / Contact</span>
+                  <span className="text-on-surface">Diamond: GK</span>
+                </div>
+                {show360Players && !activeHas360 && (
+                  <span className="text-muted-ink">No 360 frame for this event</span>
+                )}
               </div>
 
               {/* Active Event Telemetry Readout */}
               {activeEvent && (
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-rule-hairline mono-xs tabular-nums">
                   <div>
-                    <div className="text-muted-ink uppercase">Event Type</div>
-                    <div className="text-on-surface font-semibold mt-0.5">
+                    <div className="text-muted-ink uppercase">Event &amp; Player</div>
+                    <div className="text-on-surface font-semibold mt-0.5 truncate" title={activePlayerName ?? activeEvent.event_type}>
                       {activeEvent.event_type}
                     </div>
+                    {activePlayerName && (
+                      <div className="text-muted-ink truncate" title={activePlayerName}>
+                        {activePlayerName}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <div className="text-muted-ink uppercase">Team &amp; Clock</div>
                     <div className="text-on-surface mt-0.5">
-                      {activeEvent.team_name} ({activeEvent.minute}:{String(activeEvent.second).padStart(2, "0")})
+                      {activeEvent.team_name} ({activeEvent.minute}:
+                      {String(activeEvent.second).padStart(2, "0")})
                     </div>
                   </div>
                   <div>
@@ -420,7 +743,7 @@ export function ReplaysClient({
 
           {/* Twin Readout Row: Probability & STP Curve + Occlusion vs Optional Attention */}
           <div className="grid grid-cols-12 gap-5">
-            {/* (1) Probability & STP Strip */}
+            {/* (1) Probability & STP Strip with 60 fps live playhead */}
             <div className="col-span-12 xl:col-span-6 border border-rule-structural bg-surface-plot p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="mono-xs uppercase text-muted-ink">
@@ -432,63 +755,42 @@ export function ReplaysClient({
               </div>
 
               {(() => {
-                const w = 420;
-                const h = 165;
-                const padL = 34;
-                const padR = 14;
-                const probTop = 14;
-                const probBottom = 86;
-                const stpMid = 128;
-                const stpHalfH = 26;
-                const maxP = Math.max(
-                  0.4,
-                  ...timelineEvents.map((e) => (e.prob !== null ? e.prob : 0)),
-                );
-                const maxStp = Math.max(
-                  0.05,
-                  ...timelineEvents.map((e) => (e.stp !== null ? Math.abs(e.stp) : 0)),
-                );
-                const xFor = (i: number) =>
-                  timelineEvents.length > 1
-                    ? padL + (i / (timelineEvents.length - 1)) * (w - padL - padR)
-                    : (padL + w - padR) / 2;
-                const yForP = (p: number) =>
-                  probBottom - (p / maxP) * (probBottom - probTop);
-
                 const validProbPts = timelineEvents
                   .filter((e) => e.prob !== null)
-                  .map((e) => `${xFor(e.idx)},${yForP(e.prob as number)}`)
+                  .map((e) => `${xForStep(e.idx)},${yForProb(e.prob as number)}`)
                   .join(" ");
 
-                const activeX = xFor(clampedStepIdx);
+                const activeX = xForStep(clampedStepIdx);
+                const activeY = yForProb(timeline.probAnchors[clampedStepIdx] ?? 0);
                 const barW = Math.max(
                   2.5,
-                  Math.min(10, (w - padL - padR) / Math.max(8, timelineEvents.length) - 1.5),
+                  Math.min(10, (chartW - padL - padR) / Math.max(8, timelineEvents.length) - 1.5),
                 );
 
                 return (
                   <svg
-                    viewBox={`0 0 ${w} ${h}`}
+                    viewBox={`0 0 ${chartW} ${chartH}`}
                     className="w-full h-auto block"
                     role="img"
                     aria-label="Synchronized Danger-10s probability trajectory and per-step STP delta bars"
                   >
-                    {/* Active step vertical cursor */}
+                    {/* Live 60 fps vertical playhead */}
                     <line
+                      ref={chartPlayheadLineRef}
                       x1={activeX}
                       y1={probTop - 4}
                       x2={activeX}
-                      y2={h - 14}
+                      y2={chartH - 14}
                       stroke="#0F172A"
-                      strokeWidth="1"
+                      strokeWidth="1.25"
                       strokeDasharray="2 2"
                     />
                     {/* Prob axis */}
-                    <line x1={padL} y1={probBottom} x2={w - padR} y2={probBottom} stroke="#CBD5E1" />
+                    <line x1={padL} y1={probBottom} x2={chartW - padR} y2={probBottom} stroke="#CBD5E1" />
                     <line
                       x1={padL}
                       y1={probTop}
-                      x2={w - padR}
+                      x2={chartW - padR}
                       y2={probTop}
                       stroke="#E2E8F0"
                       strokeDasharray="2 2"
@@ -518,18 +820,29 @@ export function ReplaysClient({
                       e.prob !== null ? (
                         <circle
                           key={`p-${e.idx}`}
-                          cx={xFor(e.idx)}
-                          cy={yForP(e.prob)}
-                          r={e.idx === clampedStepIdx ? 4 : 2.25}
+                          cx={xForStep(e.idx)}
+                          cy={yForProb(e.prob)}
+                          r={e.idx === clampedStepIdx ? 3.5 : 2.25}
                           fill={e.idx === clampedStepIdx ? "#DC2626" : "#047857"}
                           className="cursor-pointer"
-                          onClick={() => setActiveStepIdx(e.idx)}
+                          onClick={() => jumpToStep(e.idx, true)}
                         />
                       ) : null,
                     )}
 
+                    {/* Live 60 fps interpolated playhead dot */}
+                    <circle
+                      ref={chartPlayheadDotRef}
+                      cx={activeX}
+                      cy={activeY}
+                      r={4.2}
+                      fill={dangerProbabilityCss(timeline.probAnchors[clampedStepIdx] ?? 0)}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.4"
+                    />
+
                     {/* STP Delta bars */}
-                    <line x1={padL} y1={stpMid} x2={w - padR} y2={stpMid} stroke="#CBD5E1" />
+                    <line x1={padL} y1={stpMid} x2={chartW - padR} y2={stpMid} stroke="#CBD5E1" />
                     <text
                       x={padL - 5}
                       y={stpMid + 3}
@@ -547,20 +860,20 @@ export function ReplaysClient({
                       return (
                         <rect
                           key={`stp-${e.idx}`}
-                          x={xFor(e.idx) - barW / 2}
+                          x={xForStep(e.idx) - barW / 2}
                           y={y}
                           width={barW}
                           height={bh}
                           fill={e.stp >= 0 ? "#047857" : "#DC2626"}
                           opacity={e.idx === clampedStepIdx ? 1 : 0.72}
                           className="cursor-pointer"
-                          onClick={() => setActiveStepIdx(e.idx)}
+                          onClick={() => jumpToStep(e.idx, true)}
                         />
                       );
                     })}
                     <text
                       x={padL}
-                      y={h - 2}
+                      y={chartH - 2}
                       fontFamily="var(--font-jetbrains-mono), monospace"
                       fontSize="8.5"
                       fill="#475569"
@@ -568,8 +881,8 @@ export function ReplaysClient({
                       Step 1
                     </text>
                     <text
-                      x={w - padR}
-                      y={h - 2}
+                      x={chartW - padR}
+                      y={chartH - 2}
                       textAnchor="end"
                       fontFamily="var(--font-jetbrains-mono), monospace"
                       fontSize="8.5"
@@ -588,15 +901,12 @@ export function ReplaysClient({
                 <span className="mono-xs uppercase text-muted-ink">
                   TRANSFORMER OCCLUSION ΔP (STEP #{attributionSourceEvent?.stepNum ?? 0})
                 </span>
-                <label className="inline-flex items-center gap-1.5 mono-xs text-sequence-cobalt cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showAttention}
-                    onChange={(e) => setShowAttention(e.target.checked)}
-                    className="accent-sequence-cobalt"
-                  />
-                  <span>Show descriptive attention</span>
-                </label>
+                {timeline.peakOcclusion && (
+                  <span className="mono-xs text-danger-red tabular-nums">
+                    Peak Δp: #{timeline.peakOcclusion.stepIdx + 1} (
+                    {formatSigned(timeline.peakOcclusion.deltaP, 3)})
+                  </span>
+                )}
               </div>
 
               {attributionSourceEvent?.inherited && (

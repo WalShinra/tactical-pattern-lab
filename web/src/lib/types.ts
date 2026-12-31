@@ -697,3 +697,46 @@ export interface SiteGlobalCounts {
   euro24DangerSamples: number;
   euro24NextActionSamples: number;
 }
+
+/**
+ * Compact StatsBomb 360 freeze-frame player tuple in canonical possession-team coordinates:
+ * [x, y, teammate_01 (1=attacking/possession team, 0=defending), actor_01, keeper_01]
+ */
+export type FreezeFramePlayer = [number, number, 0 | 1, 0 | 1, 0 | 1];
+
+export interface StatsBomb360Frame {
+  va: Array<[number, number]>;
+  ff: FreezeFramePlayer[];
+}
+
+export interface CuratedReplays360Coverage {
+  replays_total: number;
+  replays_with_360: number;
+  unique_matches: number;
+  total_events: number;
+  matched_frames: number;
+  missing_frames: number;
+  coverage_rate: number;
+  standard_actor_checks: number;
+  paired_mirrored_frames: number;
+  max_standard_actor_error_yards: number;
+  max_paired_actor_error_yards: number;
+}
+
+export interface CuratedReplays360File {
+  dataset: string;
+  schema_version: number;
+  source: string;
+  coordinate_frame: string;
+  teammate_frame: string;
+  coverage: CuratedReplays360Coverage;
+  players: Record<string, string | null>;
+  uuids: Record<string, string>;
+  frames: Record<string, StatsBomb360Frame | null>;
+}
+
+export interface Replay360Data {
+  frames: Record<string, StatsBomb360Frame | null>;
+  players?: Record<string, string | null>;
+}
+

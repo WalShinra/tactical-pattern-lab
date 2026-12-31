@@ -59,9 +59,12 @@ GPU notebooks for reproducing each phase on Google Colab are included in `notebo
 
 ### Web Observatory Static Build (Node.js 22+)
 
-The Next.js static site reads exclusively from the tracked JSON artifacts in `results/` via `web/scripts/sync-data.mjs`.
+The Next.js static site reads exclusively from the tracked JSON artifacts in `results/` via `web/scripts/sync-data.mjs`, including real coordinate-aligned StatsBomb 360 freeze-frames (`results/phase2/curated_replays_360.json` and `results/phase3/euro2024_curated_replays_360.json`) powering the 60 fps animated tactical pitch canvas on `/` and `/replays/` and client-side 1280×720 HD WebM clip export.
 
 ```bash
+# Optional: refresh StatsBomb 360 freeze-frame overlays for the 30 curated replays
+python scripts/fetch_360_replays.py
+
 cd web
 npm ci
 npm test
@@ -89,6 +92,7 @@ tactical-pattern-lab/
 │   └── phase3/
 ├── scripts/
 │   ├── download_data.py
+│   ├── fetch_360_replays.py
 │   ├── run_phase1.py
 │   ├── run_phase2.py
 │   └── run_phase3.py
