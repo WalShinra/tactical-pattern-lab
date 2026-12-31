@@ -853,3 +853,98 @@ def test_phase3_pipeline_end_to_end_smoke(tmp_path: Path) -> None:
     assert len(elig_events) >= 3
     assert elig_events[0]["occlusion_attributions"] is not None
     assert elig_events[0]["descriptive_attention_weights"]["is_causal_explanation"] is False
+
+
+def test_colab_phase3_notebook_structure_and_no_shutdown_cell() -> None:
+    """Verify train_phase3_colab.ipynb keeps setup + zip download and has no runtime.unassign()."""
+    import json
+
+    nb_path = Path(__file__).resolve().parents[1] / "notebooks" / "train_phase3_colab.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    cells = nb["cells"]
+    all_source = "\n".join("".join(c.get("source", [])) for c in cells)
+
+    # Setup cell essentials preserved.
+    assert "git clone https://github.com/WalShinra/tactical-pattern-lab.git" in all_source
+    assert "%cd /content/tactical-pattern-lab" in all_source
+    assert 'pip install -q -e ".[deep]"' in all_source
+    assert "sys.path.insert(0, src_path)" in all_source
+    assert "torch.cuda.is_available()" in all_source
+
+    # GPU batch size and zip/download cell preserved.
+    assert "batch_size=1024" in all_source
+    assert "phase3_artifacts" in all_source
+    assert "files.download(archive_path)" in all_source
+
+    # Automatic runtime shutdown removed completely.
+    assert "runtime.unassign" not in all_source
+    assert "from google.colab import runtime" not in all_source
+
+
+def test_sequence_training_seeding_cosine_lr_and_early_stopping() -> None:
+    """Verify train_sequence_model keeps exact deterministic seeding, LR decay, and early stop."""
+    torch = pytest.importorskip("torch")
+    from tactical_lab.models_sequence import TemporalCNN1D, train_sequence_model
+    from tactical_lab.sequence_data import CATEGORICAL_VOCAB_SIZES, CONTINUOUS_STEP_FEATURES
+
+    rng = np.random.default_rng(7)
+    n_fit, n_val, seq_len, c_dim = 64, 24, 8, len(CONTINUOUS_STEP_FEATURES)
+    x_cont_fit = rng.normal(size=(n_fit, seq_len, c_dim)).astype(np.float32)
+    x_cat_fit = np.stack(
+        [
+            rng.integers(1, CATEGORICAL_VOCAB_SIZES[0], size=(n_fit, seq_len)),
+            rng.integers(1, CATEGORICAL_VOCAB_SIZES[1], size=(n_fit, seq_len)),
+            rng.integers(1, CATEGORICAL_VOCAB_SIZES[2], size=(n_fit, seq_len)),
+        ],
+        axis=-1,
+    ).astype(np.int64)
+    mask_fit = np.ones((n_fit, seq_len), dtype=np.bool_)
+    y_fit = rng.integers(0, 2, size=n_fit).astype(np.int64)
+
+    x_cont_val = rng.normal(size=(n_val, seq_len, c_dim)).astype(np.float32)
+    x_cat_val = np.stack(
+        [
+            rng.integers(1, CATEGORICAL_VOCAB_SIZES[0], size=(n_val, seq_len)),
+            rng.integers(1, CATEGORICAL_VOCAB_SIZES[1], size=(n_val, seq_len)),
+            rng.integers(1, CATEGORICAL_VOCAB_SIZES[2], size=(n_val, seq_len)),
+        ],
+        axis=-1,
+    ).astype(np.int64)
+    mask_val = np.ones((n_val, seq_len), dtype=np.bool_)
+    y_val = rng.integers(0, 2, size=n_val).astype(np.int64)
+
+    def _run_once(seed: int, patience: int, max_epochs: int) -> object:
+        torch.manual_seed(seed)
+        model = TemporalCNN1D(continuous_dim=c_dim, out_dim=1, channels=16, dropout=0.1)
+        return train_sequence_model(
+            model,
+            x_cont_fit=x_cont_fit,
+            x_cat_fit=x_cat_fit,
+            mask_fit=mask_fit,
+            y_fit=y_fit,
+            x_cont_val=x_cont_val,
+            x_cat_val=x_cat_val,
+            mask_val=mask_val,
+            y_val=y_val,
+            task="danger_10s",
+            seed=seed,
+            batch_size=32,
+            max_epochs=max_epochs,
+            early_stopping_patience=patience,
+            learning_rate=1e-3,
+            use_amp=False,
+            device="cpu",
+        )
+
+    res_a = _run_once(seed=42, patience=5, max_epochs=4)
+    res_b = _run_once(seed=42, patience=5, max_epochs=4)
+    assert res_a.history == res_b.history
+    assert res_a.best_epoch == res_b.best_epoch
+    for k, v in res_a.model.state_dict().items():
+        torch.testing.assert_close(v, res_b.model.state_dict()[k], atol=0.0, rtol=0.0)
+
+    # Verify cosine LR strictly decreases across epochs.
+    lrs = [row["lr"] for row in res_a.history]
+    assert len(lrs) == 4
+    assert all(lrs[i] > lrs[i + 1] for i in range(len(lrs) - 1))
+

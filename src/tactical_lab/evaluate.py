@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib.metadata
 import json
+import os
 import platform
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -253,6 +255,125 @@ def compute_per_match_multiclass_metrics(
     return pd.DataFrame(rows)
 
 
+def _resolve_bootstrap_workers(n_jobs: int | None) -> int:
+    """Resolve worker count for parallel bootstrap evaluation across available CPU cores."""
+    cpu_count = os.cpu_count() or 1
+    if n_jobs is None or n_jobs <= 0:
+        return max(1, cpu_count)
+    return max(1, min(int(n_jobs), cpu_count))
+
+
+def _sample_match_weight_matrix(
+    n_matches: int,
+    n_resamples: int,
+    random_seed: int,
+) -> np.ndarray:
+    """Draw exact deterministic match multiplicity matrix W of shape (n_resamples, n_matches).
+
+    Uses the exact same sequential rng.integers(0, n_matches, size=n_matches) draws as
+    the reference loop so every resample corresponds to the exact same multiset of matches.
+    """
+    rng = np.random.default_rng(random_seed)
+    weights = np.zeros((n_resamples, n_matches), dtype=np.int32)
+    for b in range(n_resamples):
+        chosen = rng.integers(0, n_matches, size=n_matches)
+        weights[b] = np.bincount(chosen, minlength=n_matches)
+    return weights
+
+
+def _bootstrap_binary_ranking_chunk(
+    weight_chunk: np.ndarray,
+    m_sorted: np.ndarray,
+    y_sorted: np.ndarray,
+    distinct_idx: np.ndarray,
+    has_ties: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute exact PR-AUC and ROC-AUC for a chunk of bootstrap match-weight vectors.
+
+    Events are pre-sorted once in descending probability order and ties are grouped via
+    distinct_idx, matching scikit-learn's average_precision_score and roc_auc_score exactly
+    without re-sorting or concatenating event arrays per resample.
+    """
+    n_chunk = weight_chunk.shape[0]
+    n_events = len(m_sorted)
+    pr_out = np.full(n_chunk, np.nan, dtype=np.float64)
+    roc_out = np.full(n_chunk, np.nan, dtype=np.float64)
+
+    # Pre-allocate reusable per-worker buffers to avoid repeated allocations across resamples.
+    cum_dtype = np.int32 if n_events < 10_000_000 else np.int64
+    sw_buf = np.empty(n_events, dtype=np.int32)
+    tp_step_buf = np.empty(n_events, dtype=np.int32)
+    cum_total = np.empty(n_events, dtype=cum_dtype)
+    cum_tp = np.empty(n_events, dtype=cum_dtype)
+    pos_event_idx = np.flatnonzero(y_sorted) if not has_ties else None
+    neg_event_idx = np.flatnonzero(y_sorted == 0) if not has_ties else None
+
+    for idx in range(n_chunk):
+        w = weight_chunk[idx]
+        np.take(w, m_sorted, out=sw_buf)
+        np.multiply(sw_buf, y_sorted, out=tp_step_buf)
+        np.cumsum(sw_buf, out=cum_total)
+        np.cumsum(tp_step_buf, out=cum_tp)
+
+        if not has_ties:
+            assert pos_event_idx is not None and neg_event_idx is not None
+            total_pos = int(cum_tp[-1])
+            total_neg = int(cum_total[-1]) - total_pos
+            if total_pos > 0:
+                pos_w = sw_buf[pos_event_idx]
+                nz = pos_w > 0
+                if np.any(nz):
+                    p_sel = pos_event_idx[nz]
+                    pr_out[idx] = float(
+                        np.sum(
+                            pos_w[nz].astype(np.float64)
+                            * (
+                                cum_tp[p_sel].astype(np.float64)
+                                / cum_total[p_sel].astype(np.float64)
+                            )
+                        )
+                        / float(total_pos)
+                    )
+                if total_neg > 0:
+                    # Without ties, every negative step has constant cum_tp across the step.
+                    roc_out[idx] = float(
+                        np.dot(
+                            cum_tp[neg_event_idx].astype(np.float64),
+                            sw_buf[neg_event_idx].astype(np.float64),
+                        )
+                        / (float(total_pos) * float(total_neg))
+                    )
+        else:
+            totals = cum_total[distinct_idx]
+            tps = cum_tp[distinct_idx]
+            fps = totals - tps
+
+            total_pos = int(tps[-1])
+            total_neg = int(fps[-1])
+
+            if total_pos > 0:
+                tps_f = tps.astype(np.float64)
+                d_tps = np.empty_like(tps_f)
+                d_tps[0] = tps_f[0]
+                d_tps[1:] = tps_f[1:] - tps_f[:-1]
+                nz = d_tps > 0.0
+                pr_out[idx] = float(
+                    np.sum(d_tps[nz] * (tps_f[nz] / totals[nz].astype(np.float64)))
+                    / float(total_pos)
+                )
+
+                if total_neg > 0:
+                    fps_f = fps.astype(np.float64)
+                    d_fps = np.empty_like(fps_f)
+                    d_fps[0] = fps_f[0]
+                    d_fps[1:] = fps_f[1:] - fps_f[:-1]
+                    roc_out[idx] = float(
+                        np.dot(tps_f - 0.5 * d_tps, d_fps) / (float(total_pos) * float(total_neg))
+                    )
+
+    return pr_out, roc_out
+
+
 def match_level_bootstrap_binary(
     match_ids: np.ndarray,
     y_true: np.ndarray,
@@ -261,28 +382,22 @@ def match_level_bootstrap_binary(
     n_resamples: int = 1000,
     ece_bins: int = 10,
     random_seed: int = 42,
+    n_jobs: int | None = None,
 ) -> dict[str, dict[str, float]]:
     """Compute 95% confidence intervals via cluster bootstrap over match_id (B resamples).
 
     Each bootstrap replicate samples M matches with replacement (where M is the number of
     distinct matches) and evaluates pooled metrics across all events in the resampled matches.
+    Uses pre-indexed match sufficient statistics, a single pre-sort for tie-exact PR-AUC /
+    ROC-AUC, and parallel worker threads across available CPU cores.
     """
     m_arr = np.asarray(match_ids, dtype=np.int64)
     y_t = np.asarray(y_true, dtype=np.int64)
     y_p = np.clip(np.asarray(y_prob, dtype=np.float64), 1e-7, 1.0 - 1e-7)
     y_b = np.asarray(y_pred_binary, dtype=np.int64)
 
-    unique_matches = np.array(sorted(set(m_arr.tolist())), dtype=np.int64)
+    unique_matches, match_idx = np.unique(m_arr, return_inverse=True)
     n_matches = len(unique_matches)
-
-    per_match_y: list[np.ndarray] = []
-    per_match_p: list[np.ndarray] = []
-    per_match_b: list[np.ndarray] = []
-    for mid in unique_matches:
-        mask = m_arr == mid
-        per_match_y.append(y_t[mask])
-        per_match_p.append(y_p[mask])
-        per_match_b.append(y_b[mask])
 
     # Point estimates on full out-of-fold predictions.
     point_ece, _ = compute_ece_and_reliability(y_t, y_p, n_bins=ece_bins)
@@ -296,29 +411,97 @@ def match_level_bootstrap_binary(
         "f1": float(f1_score(y_t, y_b, zero_division=0)),
     }
 
-    rng = np.random.default_rng(random_seed)
-    samples: dict[str, list[float]] = {k: [] for k in point}
+    if n_matches == 0 or n_resamples <= 0 or len(y_t) == 0:
+        return {
+            metric_name: {
+                "point_estimate": point[metric_name],
+                "bootstrap_mean": float("nan"),
+                "bootstrap_std": float("nan"),
+                "ci_95_low": float("nan"),
+                "ci_95_high": float("nan"),
+                "n_valid_resamples": 0,
+            }
+            for metric_name in point
+        }
 
-    for _ in range(n_resamples):
-        chosen = rng.integers(0, n_matches, size=n_matches)
-        yb = np.concatenate([per_match_y[i] for i in chosen])
-        pb = np.concatenate([per_match_p[i] for i in chosen])
-        bb = np.concatenate([per_match_b[i] for i in chosen])
+    # Exact deterministic match weight matrix W of shape (n_resamples, n_matches).
+    weights = _sample_match_weight_matrix(n_matches, n_resamples, random_seed)
+    weights_f64 = weights.astype(np.float64)
 
-        pos_sum = int(np.sum(yb))
-        has_both = 0 < pos_sum < len(yb)
-        if pos_sum > 0:
-            samples["pr_auc"].append(float(average_precision_score(yb, pb)))
-        if has_both:
-            samples["roc_auc"].append(float(roc_auc_score(yb, pb)))
-        samples["brier_score"].append(float(brier_score_loss(yb, pb)))
-        ece_b, _ = compute_ece_and_reliability(yb, pb, n_bins=ece_bins)
-        samples["ece"].append(ece_b)
-        samples["f1"].append(float(f1_score(yb, bb, zero_division=0)))
+    # Pre-indexed per-match sufficient statistics for exact vectorized Brier, ECE, and F1.
+    match_n = np.bincount(match_idx, minlength=n_matches).astype(np.float64)
+    match_sq_err = np.bincount(match_idx, weights=(y_t - y_p) ** 2, minlength=n_matches)
+    match_tp = np.bincount(
+        match_idx, weights=((y_t == 1) & (y_b == 1)).astype(np.float64), minlength=n_matches
+    )
+    match_pred_pos = np.bincount(
+        match_idx, weights=(y_b == 1).astype(np.float64), minlength=n_matches
+    )
+    match_true_pos = np.bincount(
+        match_idx, weights=(y_t == 1).astype(np.float64), minlength=n_matches
+    )
+
+    # Equal-width ECE: sum_b (|B_b|/N) * |mean(y_b) - mean(p_b)| = sum_b |sum(y_b - p_b)| / N.
+    edges = np.linspace(0.0, 1.0, ece_bins + 1)
+    bin_idx = np.searchsorted(edges[1:-1], y_p, side="right")
+    flat_bin_idx = match_idx * ece_bins + bin_idx
+    match_bin_diff = np.bincount(
+        flat_bin_idx, weights=(y_t.astype(np.float64) - y_p), minlength=n_matches * ece_bins
+    ).reshape(n_matches, ece_bins)
+
+    total_n = weights_f64 @ match_n
+    brier_arr = (weights_f64 @ match_sq_err) / total_n
+    ece_arr = np.sum(np.abs(weights_f64 @ match_bin_diff), axis=1) / total_n
+    tp_arr = weights_f64 @ match_tp
+    f1_denom = (weights_f64 @ match_pred_pos) + (weights_f64 @ match_true_pos)
+    f1_arr = np.divide(
+        2.0 * tp_arr,
+        f1_denom,
+        out=np.zeros_like(tp_arr, dtype=np.float64),
+        where=f1_denom > 0.0,
+    )
+
+    # Single descending sort + parallel worker chunks for tie-exact PR-AUC and ROC-AUC.
+    order = np.argsort(-y_p, kind="mergesort")
+    p_sorted = y_p[order]
+    y_sorted = y_t[order].astype(np.int32)
+    m_sorted = match_idx[order].astype(np.int32)
+    distinct_idx = np.append(np.flatnonzero(np.diff(p_sorted)), len(p_sorted) - 1).astype(np.int64)
+    has_ties = len(distinct_idx) < len(p_sorted)
+
+    n_workers = _resolve_bootstrap_workers(n_jobs)
+    if n_workers > 1 and n_resamples >= 64 and len(y_t) >= 256:
+        chunk_splits = np.array_split(weights, min(n_workers, n_resamples), axis=0)
+        with ThreadPoolExecutor(max_workers=len(chunk_splits)) as executor:
+            futures = [
+                executor.submit(
+                    _bootstrap_binary_ranking_chunk,
+                    chunk,
+                    m_sorted,
+                    y_sorted,
+                    distinct_idx,
+                    has_ties,
+                )
+                for chunk in chunk_splits
+            ]
+            chunk_results = [f.result() for f in futures]
+        pr_all = np.concatenate([r[0] for r in chunk_results])
+        roc_all = np.concatenate([r[1] for r in chunk_results])
+    else:
+        pr_all, roc_all = _bootstrap_binary_ranking_chunk(
+            weights, m_sorted, y_sorted, distinct_idx, has_ties
+        )
+
+    sample_arrays = {
+        "pr_auc": pr_all[np.isfinite(pr_all)],
+        "roc_auc": roc_all[np.isfinite(roc_all)],
+        "brier_score": brier_arr,
+        "ece": ece_arr,
+        "f1": f1_arr,
+    }
 
     summary: dict[str, dict[str, float]] = {}
-    for metric_name, vals in samples.items():
-        arr = np.asarray(vals, dtype=np.float64)
+    for metric_name, arr in sample_arrays.items():
         if len(arr) == 0:
             summary[metric_name] = {
                 "point_estimate": point[metric_name],
@@ -346,45 +529,97 @@ def match_level_bootstrap_multiclass(
     y_prob: np.ndarray,
     n_resamples: int = 1000,
     random_seed: int = 42,
+    n_jobs: int | None = None,
 ) -> dict[str, dict[str, float]]:
-    """Compute 95% confidence intervals via match-level cluster bootstrap for Next-Action."""
+    """Compute 95% confidence intervals via match-level cluster bootstrap for Next-Action.
+
+    Pre-aggregates exact per-match class counts and log-likelihood sums so all B resamples
+    evaluate via vectorized matrix products in milliseconds with identical deterministic draws.
+    """
+    _ = n_jobs  # Retained for API parity with match_level_bootstrap_binary.
     m_arr = np.asarray(match_ids, dtype=np.int64)
     y_t = np.asarray(y_true, dtype=np.int64)
     y_p = np.clip(np.asarray(y_prob, dtype=np.float64), 1e-7, 1.0)
     y_p = y_p / y_p.sum(axis=1, keepdims=True)
+    n_classes = int(y_p.shape[1])
 
-    unique_matches = np.array(sorted(set(m_arr.tolist())), dtype=np.int64)
+    unique_matches, match_idx = np.unique(m_arr, return_inverse=True)
     n_matches = len(unique_matches)
 
-    per_match_y = [y_t[m_arr == mid] for mid in unique_matches]
-    per_match_p = [y_p[m_arr == mid] for mid in unique_matches]
-
-    point_full = compute_multiclass_metrics(y_t, y_p)
+    point_full = compute_multiclass_metrics(y_t, y_p, n_classes=n_classes)
     point = {
         "macro_f1": float(point_full["macro_f1"]),
         "log_loss": float(point_full["log_loss"]),
         "accuracy": float(point_full["accuracy"]),
     }
 
-    rng = np.random.default_rng(random_seed)
-    samples: dict[str, list[float]] = {k: [] for k in point}
-    labels = list(range(y_p.shape[1]))
+    if n_matches == 0 or n_resamples <= 0 or len(y_t) == 0:
+        return {
+            metric_name: {
+                "point_estimate": point[metric_name],
+                "bootstrap_mean": float("nan"),
+                "bootstrap_std": float("nan"),
+                "ci_95_low": float("nan"),
+                "ci_95_high": float("nan"),
+                "n_valid_resamples": 0,
+            }
+            for metric_name in point
+        }
 
-    for _ in range(n_resamples):
-        chosen = rng.integers(0, n_matches, size=n_matches)
-        yb = np.concatenate([per_match_y[i] for i in chosen])
-        pb = np.concatenate([per_match_p[i] for i in chosen], axis=0)
-        pred_b = np.argmax(pb, axis=1)
+    # Exact deterministic match weight matrix W of shape (n_resamples, n_matches).
+    weights_f64 = _sample_match_weight_matrix(n_matches, n_resamples, random_seed).astype(
+        np.float64
+    )
 
-        samples["macro_f1"].append(
-            float(f1_score(yb, pred_b, labels=labels, average="macro", zero_division=0))
+    pred_all = np.argmax(y_p, axis=1)
+    eps = float(np.finfo(y_p.dtype).eps)
+    true_probs = np.clip(y_p[np.arange(len(y_t)), y_t], eps, 1.0 - eps)
+    per_row_nll = -np.log(true_probs)
+
+    match_n = np.bincount(match_idx, minlength=n_matches).astype(np.float64)
+    match_correct = np.bincount(
+        match_idx, weights=(pred_all == y_t).astype(np.float64), minlength=n_matches
+    )
+    match_nll = np.bincount(match_idx, weights=per_row_nll, minlength=n_matches)
+
+    match_tp = np.zeros((n_matches, n_classes), dtype=np.float64)
+    match_pred_pos = np.zeros((n_matches, n_classes), dtype=np.float64)
+    match_true_pos = np.zeros((n_matches, n_classes), dtype=np.float64)
+    for cls_id in range(n_classes):
+        y_is_c = y_t == cls_id
+        p_is_c = pred_all == cls_id
+        match_tp[:, cls_id] = np.bincount(
+            match_idx, weights=(y_is_c & p_is_c).astype(np.float64), minlength=n_matches
         )
-        samples["log_loss"].append(float(log_loss(yb, pb, labels=labels)))
-        samples["accuracy"].append(float(accuracy_score(yb, pred_b)))
+        match_pred_pos[:, cls_id] = np.bincount(
+            match_idx, weights=p_is_c.astype(np.float64), minlength=n_matches
+        )
+        match_true_pos[:, cls_id] = np.bincount(
+            match_idx, weights=y_is_c.astype(np.float64), minlength=n_matches
+        )
+
+    total_n = weights_f64 @ match_n
+    acc_arr = (weights_f64 @ match_correct) / total_n
+    ll_arr = (weights_f64 @ match_nll) / total_n
+
+    tp_mat = weights_f64 @ match_tp
+    denom_mat = (weights_f64 @ match_pred_pos) + (weights_f64 @ match_true_pos)
+    f1_per_cls = np.divide(
+        2.0 * tp_mat,
+        denom_mat,
+        out=np.zeros_like(tp_mat, dtype=np.float64),
+        where=denom_mat > 0.0,
+    )
+    macro_f1_arr = np.mean(f1_per_cls, axis=1)
+
+    sample_arrays = {
+        "macro_f1": macro_f1_arr,
+        "log_loss": ll_arr,
+        "accuracy": acc_arr,
+    }
 
     summary: dict[str, dict[str, float]] = {}
-    for metric_name, vals in samples.items():
-        arr = np.asarray(vals, dtype=np.float64)
+    for metric_name, arr in sample_arrays.items():
         summary[metric_name] = {
             "point_estimate": round(float(point[metric_name]), 6),
             "bootstrap_mean": round(float(np.mean(arr)), 6),

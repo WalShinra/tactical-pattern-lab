@@ -55,7 +55,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--batch-size",
         type=int,
-        default=512,
+        default=1024,
         help="Mini-batch size for PyTorch sequence models.",
     )
     parser.add_argument(

@@ -103,11 +103,24 @@ class BinaryCalibrator:
         return p
 
 
+def resolve_xgboost_device(device: str | None = None) -> str:
+    """Resolve XGBoost device: 'cuda' when CUDA is available, falling back cleanly to 'cpu'."""
+    if device is not None:
+        return "cuda" if str(device).lower().startswith("cuda") else "cpu"
+    try:
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        return "cpu"
+
+
 def _build_binary_estimator(
     model_kind: str,
     random_seed: int,
     xgb_n_estimators: int = 250,
     xgb_n_jobs: int = 4,
+    device: str | None = None,
 ) -> Any:
     """Create a binary classifier with scaling fitted strictly inside each training fold."""
     if model_kind == "logistic":
@@ -130,6 +143,7 @@ def _build_binary_estimator(
             objective="binary:logistic",
             eval_metric="logloss",
             tree_method="hist",
+            device=resolve_xgboost_device(device),
             n_jobs=xgb_n_jobs,
             random_state=random_seed,
         )
@@ -142,6 +156,7 @@ def _build_multiclass_estimator(
     random_seed: int,
     xgb_n_estimators: int = 250,
     xgb_n_jobs: int = 4,
+    device: str | None = None,
 ) -> Any:
     """Create a multiclass classifier with scaling fitted strictly inside each training fold."""
     if model_kind == "logistic":
@@ -165,6 +180,7 @@ def _build_multiclass_estimator(
             num_class=n_classes,
             eval_metric="mlogloss",
             tree_method="hist",
+            device=resolve_xgboost_device(device),
             n_jobs=xgb_n_jobs,
             random_state=random_seed,
         )

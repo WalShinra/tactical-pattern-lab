@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import importlib.metadata
 import json
+import os
 import platform
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -49,6 +51,7 @@ from tactical_lab.models_tabular import (
     _build_binary_estimator,
     _build_multiclass_estimator,
     get_phase1_baseline_specs,
+    resolve_xgboost_device,
 )
 from tactical_lab.sequence_data import (
     CausalSequenceScaler,
@@ -178,6 +181,18 @@ def _safe_hardware_info() -> dict[str, Any]:
         }
 
 
+def _active_device_summary(device: str | None = None) -> tuple[str, str]:
+    """Return active (pytorch_device_label, xgboost_device) without requiring torch at import."""
+    try:
+        from tactical_lab.models_sequence import format_device_label
+
+        torch_label = format_device_label(device)
+    except ImportError:
+        torch_label = "cpu"
+    xgb_device = resolve_xgboost_device(device)
+    return torch_label, xgb_device
+
+
 def get_frozen_hyperparameters_spec(config: Phase3Config) -> dict[str, Any]:
     """Return the exact frozen Phase 1 and Phase 2 hyperparameters for all 5 model families."""
     return {
@@ -215,6 +230,7 @@ def get_frozen_hyperparameters_spec(config: Phase3Config) -> dict[str, Any]:
                 "min_child_weight": 10,
                 "reg_lambda": 2.0,
                 "tree_method": "hist",
+                "device": resolve_xgboost_device(),
             },
             "temporal_cnn_1d": {
                 "family": "pytorch_sequence",
@@ -278,6 +294,7 @@ def _fit_predict_tabular_danger(
     test_match_ids: tuple[int, ...],
     seed: int,
     config: Phase3Config,
+    device: str | None = None,
 ) -> dict[str, Any]:
     """Fit one frozen tabular baseline on fit matches, calibrate on val, predict on test."""
     fit_set = set(fit_match_ids)
@@ -293,6 +310,7 @@ def _fit_predict_tabular_danger(
         random_seed=seed,
         xgb_n_estimators=config.xgb_n_estimators,
         xgb_n_jobs=config.xgb_n_jobs,
+        device=device,
     )
     estimator.fit(x_fit, y_fit)
 
@@ -342,6 +360,7 @@ def _fit_predict_tabular_next_action(
     test_match_ids: tuple[int, ...],
     seed: int,
     config: Phase3Config,
+    device: str | None = None,
 ) -> dict[str, Any]:
     """Fit one frozen tabular baseline on training matches and predict Next-Action on test."""
     if not set(train_match_ids).isdisjoint(set(test_match_ids)):
@@ -354,6 +373,7 @@ def _fit_predict_tabular_next_action(
         random_seed=seed,
         xgb_n_estimators=config.xgb_n_estimators,
         xgb_n_jobs=config.xgb_n_jobs,
+        device=device,
     )
     estimator.fit(x_train, y_train)
     probs_test = _align_multiclass_proba(
@@ -675,8 +695,10 @@ def run_multi_group_lto_evaluation(
     pooled_na_probs: dict[str, list[np.ndarray]] = {m: [] for m in ALL_MODEL_NAMES}
 
     seen_test_matches: set[int] = set()
+    torch_dev_label, xgb_dev_label = _active_device_summary(device)
 
     for g_idx, split in enumerate(lto_splits):
+        t_group = time.perf_counter()
         fit_ids, val_ids = split_internal_match_validation(
             match_ids=split.train_match_ids,
             internal_val_fraction=config.internal_val_fraction,
@@ -707,7 +729,8 @@ def run_multi_group_lto_evaluation(
             print(
                 f"  [LTO {g_idx + 1}/{len(lto_splits)}] {split.group_name}: "
                 f"fit={len(fit_ids)}, val={len(val_ids)}, test={len(split.test_match_ids)}, "
-                f"bridge_excluded={len(split.excluded_bridge_match_ids)} matches"
+                f"bridge_excluded={len(split.excluded_bridge_match_ids)} matches "
+                f"| device={torch_dev_label}, xgb={xgb_dev_label}"
             )
 
         group_specs_summary.append(
@@ -746,6 +769,7 @@ def run_multi_group_lto_evaluation(
                 test_match_ids=split.test_match_ids,
                 seed=config.lto_seed + g_idx,
                 config=config,
+                device=device,
             )
             for cal_name in config.calibration_methods:
                 probs_t = tab_d["test_probs"][cal_name]
@@ -781,6 +805,7 @@ def run_multi_group_lto_evaluation(
                 test_match_ids=split.test_match_ids,
                 seed=config.lto_seed + g_idx,
                 config=config,
+                device=device,
             )
             na_m = compute_multiclass_metrics(
                 na_y[na_test_mask], tab_na["test_probs"], n_classes=len(NEXT_ACTION_CLASSES)
@@ -871,7 +896,14 @@ def run_multi_group_lto_evaluation(
                 }
             )
 
+        if verbose:
+            print(
+                f"    -> [LTO {g_idx + 1}/{len(lto_splits)}] {split.group_name} complete "
+                f"| device={torch_dev_label} | elapsed={time.perf_counter() - t_group:.1f}s"
+            )
+
     # Aggregate 4-group mean +/- std and match-level bootstrap 95% CIs across pooled LTO tests.
+    t_boot = time.perf_counter()
     all_d_matches = np.concatenate(pooled_d_matches)
     all_d_y = np.concatenate(pooled_d_y)
     all_na_matches = np.concatenate(pooled_na_matches)
@@ -921,6 +953,12 @@ def run_multi_group_lto_evaluation(
             "group_mean_std": _mean_std_summary(na_per_group[mname], MULTICLASS_METRIC_KEYS),
             "pooled_bootstrap_ci": boot_ci,
         }
+
+    if verbose:
+        print(
+            f"  [LTO] Pooled match-level bootstrap (B={config.bootstrap_resamples}) complete "
+            f"| elapsed={time.perf_counter() - t_boot:.1f}s"
+        )
 
     return {
         "dataset": WC_2022_SPEC.name,
@@ -1320,10 +1358,17 @@ def run_euro2024_external_transfer(
         ]
     ].copy()
 
+    torch_dev_label, xgb_dev_label = _active_device_summary(device)
+
     # 1. Classical tabular baselines trained strictly on WC 2022.
     for spec in tab_specs:
+        t_tab = time.perf_counter()
+        tab_dev = xgb_dev_label if spec.model_kind == "xgboost" else "cpu"
         if verbose:
-            print(f"  [Euro 2024 Transfer] Training frozen {spec.name} on WC 2022...")
+            print(
+                f"  [Euro 2024 Transfer] Training frozen {spec.name} on WC 2022 "
+                f"(device={tab_dev})..."
+            )
         x_wc_d = wc_d_tab[spec.feature_columns].to_numpy(dtype=np.float64)
         x_eu_d = eu_d_tab[spec.feature_columns].to_numpy(dtype=np.float64)
 
@@ -1339,6 +1384,7 @@ def run_euro2024_external_transfer(
             test_match_ids=euro_match_ids,
             seed=config.split_seed,
             config=config,
+            device=device,
         )
 
         cal_summary: dict[str, Any] = {}
@@ -1404,6 +1450,7 @@ def run_euro2024_external_transfer(
             test_match_ids=euro_match_ids,
             seed=config.split_seed,
             config=config,
+            device=device,
         )
         na_probs = tab_na["test_probs"]
         na_m = compute_multiclass_metrics(eu_na_y, na_probs, n_classes=len(NEXT_ACTION_CLASSES))
@@ -1433,12 +1480,18 @@ def run_euro2024_external_transfer(
             "bootstrap_ci": na_boot,
             "per_match_summary": _summarize_per_match_dataframe(na_pm, MULTICLASS_METRIC_KEYS),
         }
+        if verbose:
+            print(
+                f"    -> [Euro 2024 Transfer] {spec.name} complete "
+                f"| device={tab_dev} | elapsed={time.perf_counter() - t_tab:.1f}s"
+            )
 
     # 2. PyTorch sequence models: 5 deterministic seeds + 5-seed ensemble on Euro 2024.
     retained_transformer: dict[str, Any] = {}
     y_wc_d_val = wc_danger_seq_ds.targets[np.isin(wc_danger_seq_ds.match_ids, wc_val_ids)]
 
     for seq_name in SEQUENCE_MODEL_NAMES:
+        t_seq_model = time.perf_counter()
         per_seed_d_metrics: dict[str, list[dict[str, float]]] = {
             cal: [] for cal in config.calibration_methods
         }
@@ -1458,10 +1511,11 @@ def run_euro2024_external_transfer(
         na_train_logs: list[dict[str, Any]] = []
 
         for seed_idx, seed in enumerate(config.seeds):
+            t_seed = time.perf_counter()
             if verbose:
                 print(
                     f"  [Euro 2024 Transfer] {seq_name} | seed {seed} "
-                    f"({seed_idx + 1}/{len(config.seeds)})..."
+                    f"({seed_idx + 1}/{len(config.seeds)}) | device={torch_dev_label}..."
                 )
             seq_d = _fit_predict_sequence_danger(
                 model_name=seq_name,
@@ -1523,6 +1577,13 @@ def run_euro2024_external_transfer(
                 }
             )
             seed_na_eu_probs.append(seq_na["test_probs"])
+            if verbose:
+                print(
+                    f"    -> {seq_name} seed {seed} complete "
+                    f"(danger ep={seq_d['train_log']['epochs_ran']}, "
+                    f"na ep={seq_na['train_log']['epochs_ran']}) "
+                    f"| device={torch_dev_label} | elapsed={time.perf_counter() - t_seed:.1f}s"
+                )
 
         # Danger-10s summaries for single-seed mean +/- std and 5-seed ensemble.
         cal_summary_seq: dict[str, Any] = {}
@@ -1664,8 +1725,16 @@ def run_euro2024_external_transfer(
             ),
             "training_logs": na_train_logs,
         }
+        if verbose:
+            print(
+                f"  -> [Euro 2024 Transfer] {seq_name} "
+                f"({len(config.seeds)} seeds + ensemble + CIs) complete "
+                f"| device={torch_dev_label} "
+                f"| elapsed={time.perf_counter() - t_seq_model:.1f}s"
+            )
 
     # 3. Document WC 2022 vs Euro 2024 team overlap and compute stratified breakdown.
+    t_strat = time.perf_counter()
     team_overlap = compute_team_overlap_analysis(wc_matches_df, euro_matches_df)
     stratified_breakdown = evaluate_stratified_euro2024_breakdown(
         team_overlap=team_overlap,
@@ -1679,8 +1748,14 @@ def run_euro2024_external_transfer(
         random_seed=config.split_seed,
         events_by_match=euro_events_by_match,
     )
+    if verbose:
+        print(
+            f"  [Euro 2024 Transfer] Stratified WC22 overlap/non-overlap bootstrap CIs complete "
+            f"| elapsed={time.perf_counter() - t_strat:.1f}s"
+        )
 
     # 4. Compute Euro 2024 STP and export 10 curated real Euro 2024 replays with occlusion.
+    t_replays = time.perf_counter()
     tf_cal_name = FROZEN_PRIMARY_CALIBRATION["small_causal_transformer"]
     tf_prob_col = f"small_causal_transformer_{tf_cal_name}_prob_seed{config.seeds[0]}"
     stp_df = compute_sequential_threat_progression(
@@ -1722,6 +1797,12 @@ def run_euro2024_external_transfer(
         max_per_priority_match=1,
         evaluation_regime="external_transfer_euro2024",
     )
+    if verbose:
+        print(
+            f"  [Euro 2024 Transfer] STP profiles + {len(replays)} curated occlusion replays "
+            f"complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_replays:.1f}s"
+        )
 
     return {
         "training_split_wc2022": {
@@ -2067,10 +2148,21 @@ def run_phase3_pipeline(
     lto_team_groups_override: dict[str, tuple[str, ...]] | None = None,
 ) -> dict[str, Any]:
     """Execute full Phase 3 pipeline (4-group LTO + Euro 2024 external transfer) and export."""
+    t_pipeline_start = time.perf_counter()
     artifacts_dir = Path(config.artifacts_dir)
     artifacts_dir.mkdir(parents=True, exist_ok=True)
+    torch_dev_label, xgb_dev_label = _active_device_summary(device)
+
+    if verbose:
+        print(
+            f"Phase 3 runtime | PyTorch device={torch_dev_label} | "
+            f"XGBoost device={xgb_dev_label} | "
+            f"bootstrap_workers={os.cpu_count() or 1} | "
+            f"sequence_batch_size={config.batch_size}"
+        )
 
     if download and wc_events_by_match_override is None and euro_events_by_match_override is None:
+        t_dl = time.perf_counter()
         if verbose:
             print("Downloading FIFA World Cup 2022 (64 matches) and UEFA Euro 2024 (51 matches)...")
         download_statsbomb_dataset(
@@ -2085,7 +2177,10 @@ def run_phase3_pipeline(
             base_url=config.statsbomb_base_url,
             timeout=config.request_timeout_seconds,
         )
+        if verbose:
+            print(f"  -> Download complete | elapsed={time.perf_counter() - t_dl:.1f}s")
 
+    t_step = time.perf_counter()
     if verbose:
         print("1/6 Loading FIFA World Cup 2022 matches and building causal k=8 datasets...")
     if wc_matches_df_override is not None and wc_events_by_match_override is not None:
@@ -2125,9 +2220,18 @@ def run_phase3_pipeline(
         window_size=config.window_size,
         feature_bundle=wc_na_bundle,
     )
-
     if verbose:
-        print("2/6 Running 4-group Leave-Teams-Out evaluation across all 5 frozen models...")
+        print(
+            f"  -> Step 1/6 complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_step:.1f}s"
+        )
+
+    t_step = time.perf_counter()
+    if verbose:
+        print(
+            f"2/6 Running 4-group Leave-Teams-Out evaluation across all 5 frozen models "
+            f"(device={torch_dev_label}, xgb={xgb_dev_label})..."
+        )
     lto_results = run_multi_group_lto_evaluation(
         matches_df=wc_matches_df,
         events_by_match=wc_events_by_match,
@@ -2140,7 +2244,13 @@ def run_phase3_pipeline(
         device=device,
         verbose=verbose,
     )
+    if verbose:
+        print(
+            f"  -> Step 2/6 complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_step:.1f}s"
+        )
 
+    t_step = time.perf_counter()
     if verbose:
         print("3/6 Running pre-training audit and labeling check on UEFA Euro 2024...")
     euro_audit_bundle = audit_euro2024_dataset(
@@ -2155,7 +2265,13 @@ def run_phase3_pipeline(
     euro_matches_df = euro_audit_bundle["matches_df"]
     euro_events_by_match = euro_audit_bundle["events_by_match"]
     euro_labeled = euro_audit_bundle["labeled"]
+    if verbose:
+        print(
+            f"  -> Step 3/6 complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_step:.1f}s"
+        )
 
+    t_step = time.perf_counter()
     if verbose:
         print("4/6 Building causal k=8 feature bundles and sequence tensors for UEFA Euro 2024...")
     euro_danger_bundle = build_causal_feature_bundle(
@@ -2182,11 +2298,18 @@ def run_phase3_pipeline(
         window_size=config.window_size,
         feature_bundle=euro_na_bundle,
     )
-
     if verbose:
         print(
-            "5/6 Training frozen models on WC 2022 and evaluating on UEFA Euro 2024 "
-            "(zero tuning, 5 seeds + 5-seed ensemble, STP, 10 curated replays)..."
+            f"  -> Step 4/6 complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_step:.1f}s"
+        )
+
+    t_step = time.perf_counter()
+    if verbose:
+        print(
+            f"5/6 Training frozen models on WC 2022 and evaluating on UEFA Euro 2024 "
+            f"(zero tuning, 5 seeds + 5-seed ensemble, STP, 10 curated replays | "
+            f"device={torch_dev_label}, xgb={xgb_dev_label})..."
         )
     euro_transfer = run_euro2024_external_transfer(
         wc_matches_df=wc_matches_df,
@@ -2205,7 +2328,13 @@ def run_phase3_pipeline(
         device=device,
         verbose=verbose,
     )
+    if verbose:
+        print(
+            f"  -> Step 5/6 complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_step:.1f}s"
+        )
 
+    t_step = time.perf_counter()
     if verbose:
         print("6/6 Exporting Phase 3 JSON summaries, STP profiles, and SHA-256 manifest...")
 
@@ -2289,7 +2418,15 @@ def run_phase3_pipeline(
     )
 
     if verbose:
-        print(f"Phase 3 complete. Artifacts saved to {artifacts_dir.resolve()}")
+        total_sec = time.perf_counter() - t_pipeline_start
+        print(
+            f"  -> Step 6/6 complete | device={torch_dev_label} "
+            f"| elapsed={time.perf_counter() - t_step:.1f}s"
+        )
+        print(
+            f"Phase 3 complete | device={torch_dev_label} | total_elapsed={total_sec:.1f}s "
+            f"({total_sec / 60.0:.2f} min) | artifacts={artifacts_dir.resolve()}"
+        )
 
     return {
         "phase3_summary": phase3_summary,

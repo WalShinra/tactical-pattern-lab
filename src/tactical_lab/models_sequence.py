@@ -44,6 +44,15 @@ def resolve_device(device: str | torch.device | None = None) -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+def format_device_label(device: str | torch.device | None = None) -> str:
+    """Return a concise human-readable label for the active PyTorch execution device."""
+    dev = resolve_device(device)
+    if dev.type == "cuda" and torch.cuda.is_available():
+        idx = dev.index if dev.index is not None else torch.cuda.current_device()
+        return f"cuda:{idx} ({torch.cuda.get_device_name(idx)})"
+    return str(dev)
+
+
 def get_runtime_hardware_info() -> dict[str, Any]:
     """Return PyTorch, CUDA, and GPU device metadata for reproducible manifests."""
     cuda_available = bool(torch.cuda.is_available())
@@ -522,7 +531,7 @@ def train_sequence_model(
     y_val: np.ndarray,
     task: Literal["danger_10s", "next_action"],
     seed: int = 42,
-    batch_size: int = 512,
+    batch_size: int = 1024,
     max_epochs: int = 25,
     early_stopping_patience: int = 5,
     learning_rate: float = 1e-3,
@@ -533,13 +542,16 @@ def train_sequence_model(
 ) -> SequenceTrainResult:
     """Train a sequence model with AdamW, cosine LR decay, CUDA AMP, and validation early stop.
 
-    Early stopping monitors strictly internal validation loss (val_match_ids inside the
-    training fold) and never inspects held-out test matches.
+    When CUDA is available, pre-loads the entire fold's fit and validation sequence tensors
+    directly into GPU VRAM once and iterates over shuffled GPU index slices (no CPU DataLoader
+    per-batch transfers and no per-batch host-device synchronization stalls). Early stopping
+    monitors strictly internal validation loss and never inspects held-out test matches.
     """
     _ = num_workers  # Retained in signature for config compatibility.
     seed_everything(seed)
     dev = resolve_device(device)
-    amp_enabled = bool(use_amp and dev.type == "cuda")
+    is_cuda = dev.type == "cuda"
+    amp_enabled = bool(use_amp and is_cuda)
 
     model = model.to(dev)
     optimizer = torch.optim.AdamW(
@@ -557,6 +569,7 @@ def train_sequence_model(
         nn.BCEWithLogitsLoss() if task == "danger_10s" else nn.CrossEntropyLoss()
     )
 
+    # Pre-load fold tensors once onto the active device (VRAM when CUDA is available).
     cont_fit_t, cat_fit_t, mask_fit_t, y_fit_t = _to_device_tensors(
         x_cont_fit, x_cat_fit, mask_fit, y_fit, dev
     )
@@ -565,36 +578,39 @@ def train_sequence_model(
     )
     assert y_fit_t is not None and y_val_t is not None
 
+    y_fit_loss = y_fit_t.float() if task == "danger_10s" else y_fit_t.long()
+    y_val_loss = y_val_t.float() if task == "danger_10s" else y_val_t.long()
+
     n_fit = int(y_fit_t.size(0))
     n_val = int(y_val_t.size(0))
-    eval_batch_size = max(batch_size, 1024)
-    perm_gen = torch.Generator(device="cpu").manual_seed(seed)
+    eval_batch_size = max(batch_size, 2048 if is_cuda else 1024)
+    perm_gen = torch.Generator(device=dev).manual_seed(seed)
 
     best_val_loss = float("inf")
     best_epoch = 0
-    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
     epochs_no_improve = 0
     history: list[dict[str, float]] = []
 
     for epoch in range(1, max_epochs + 1):
         model.train()
-        train_loss_sum = 0.0
-        perm = torch.randperm(n_fit, generator=perm_gen).to(dev)
+        train_loss_sum = torch.zeros((), dtype=torch.float64, device=dev)
+        perm = torch.randperm(n_fit, generator=perm_gen, device=dev)
 
         for start in range(0, n_fit, batch_size):
             idx = perm[start : start + batch_size]
             b_cont = cont_fit_t[idx]
             b_cat = cat_fit_t[idx]
             b_mask = mask_fit_t[idx]
-            b_y = y_fit_t[idx]
+            b_y = y_fit_loss[idx]
 
             optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast(device_type="cuda", dtype=torch.float16, enabled=amp_enabled):
                 logits = model(b_cont, b_cat, b_mask)
                 if task == "danger_10s":
-                    loss = criterion(logits.squeeze(-1), b_y.float())
+                    loss = criterion(logits.squeeze(-1), b_y)
                 else:
-                    loss = criterion(logits, b_y.long())
+                    loss = criterion(logits, b_y)
 
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
@@ -602,33 +618,34 @@ def train_sequence_model(
             scaler.step(optimizer)
             scaler.update()
 
-            train_loss_sum += float(loss.detach().item()) * int(b_y.size(0))
+            train_loss_sum += loss.detach().to(torch.float64) * int(b_y.size(0))
 
         scheduler.step()
 
         # Evaluate strictly on internal validation matches.
         model.eval()
-        val_loss_sum = 0.0
+        val_loss_sum = torch.zeros((), dtype=torch.float64, device=dev)
         with torch.no_grad():
             for start in range(0, n_val, eval_batch_size):
                 b_cont = cont_val_t[start : start + eval_batch_size]
                 b_cat = cat_val_t[start : start + eval_batch_size]
                 b_mask = mask_val_t[start : start + eval_batch_size]
-                b_y = y_val_t[start : start + eval_batch_size]
+                b_y = y_val_loss[start : start + eval_batch_size]
 
                 with torch.amp.autocast(
                     device_type="cuda", dtype=torch.float16, enabled=amp_enabled
                 ):
                     logits = model(b_cont, b_cat, b_mask)
                     if task == "danger_10s":
-                        loss = criterion(logits.squeeze(-1), b_y.float())
+                        loss = criterion(logits.squeeze(-1), b_y)
                     else:
-                        loss = criterion(logits, b_y.long())
+                        loss = criterion(logits, b_y)
 
-                val_loss_sum += float(loss.detach().item()) * int(b_y.size(0))
+                val_loss_sum += loss.detach().to(torch.float64) * int(b_y.size(0))
 
-        train_loss = train_loss_sum / max(1, n_fit)
-        val_loss = val_loss_sum / max(1, n_val)
+        # Single device-to-host synchronization per epoch.
+        train_loss = float(train_loss_sum.item()) / max(1, n_fit)
+        val_loss = float(val_loss_sum.item()) / max(1, n_val)
         history.append(
             {
                 "epoch": float(epoch),
@@ -641,7 +658,7 @@ def train_sequence_model(
         if val_loss < best_val_loss - 1e-6:
             best_val_loss = val_loss
             best_epoch = epoch
-            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
             epochs_no_improve = 0
         else:
             epochs_no_improve += 1
@@ -651,6 +668,12 @@ def train_sequence_model(
     model.load_state_dict(best_state)
     model = model.to("cpu")
     model.eval()
+
+    # Release GPU tensor references promptly between folds and seeds.
+    del cont_fit_t, cat_fit_t, mask_fit_t, y_fit_t, y_fit_loss
+    del cont_val_t, cat_val_t, mask_val_t, y_val_t, y_val_loss
+    del best_state
+
     return SequenceTrainResult(
         model=model,
         best_epoch=best_epoch,
@@ -686,7 +709,8 @@ def predict_sequence_model(
         return empty_p
 
     dev = resolve_device(device)
-    amp_enabled = bool(use_amp and dev.type == "cuda")
+    is_cuda = dev.type == "cuda"
+    amp_enabled = bool(use_amp and is_cuda)
 
     orig_device = next(model.parameters()).device
     model = model.to(dev)
@@ -699,12 +723,55 @@ def predict_sequence_model(
     prob_parts: list[np.ndarray] = []
     attn_parts: list[np.ndarray] = []
 
-    for start in range(0, n_samples, batch_size):
-        b_cont = torch.from_numpy(cont_arr[start : start + batch_size]).to(dev)
-        b_cat = torch.from_numpy(cat_arr[start : start + batch_size]).to(dev)
-        b_mask = torch.from_numpy(mask_arr[start : start + batch_size]).to(dev)
+    if is_cuda:
+        # Pre-load large contiguous chunks onto GPU VRAM once to avoid per-batch H2D/D2H stalls.
+        vram_chunk_size = 131_072
+        eval_batch_size = batch_size if return_attention else max(batch_size, 2048)
+        for c_start in range(0, n_samples, vram_chunk_size):
+            c_end = min(c_start + vram_chunk_size, n_samples)
+            c_cont, c_cat, c_mask, _ = _to_device_tensors(
+                cont_arr[c_start:c_end],
+                cat_arr[c_start:c_end],
+                mask_arr[c_start:c_end],
+                None,
+                dev,
+            )
+            chunk_probs: list[torch.Tensor] = []
+            chunk_attn: list[torch.Tensor] = []
+            chunk_len = c_end - c_start
 
-        with torch.amp.autocast(device_type="cuda", dtype=torch.float16, enabled=amp_enabled):
+            for start in range(0, chunk_len, eval_batch_size):
+                b_cont = c_cont[start : start + eval_batch_size]
+                b_cat = c_cat[start : start + eval_batch_size]
+                b_mask = c_mask[start : start + eval_batch_size]
+
+                with torch.amp.autocast(
+                    device_type="cuda", dtype=torch.float16, enabled=amp_enabled
+                ):
+                    if return_attention and isinstance(model, SmallCausalTransformer):
+                        out = model(b_cont, b_cat, b_mask, return_attention=True)
+                        assert isinstance(out, TransformerForwardOutput)
+                        logits = out.logits
+                        chunk_attn.append(out.last_step_descriptive_attention.float())
+                    else:
+                        logits = model(b_cont, b_cat, b_mask)
+
+                logits_f32 = logits.float()
+                if task == "danger_10s":
+                    chunk_probs.append(torch.sigmoid(logits_f32.squeeze(-1)))
+                else:
+                    chunk_probs.append(torch.softmax(logits_f32, dim=-1))
+
+            prob_parts.append(torch.cat(chunk_probs, dim=0).cpu().numpy().astype(np.float64))
+            if chunk_attn:
+                attn_parts.append(torch.cat(chunk_attn, dim=0).cpu().numpy())
+            del c_cont, c_cat, c_mask, chunk_probs, chunk_attn
+    else:
+        for start in range(0, n_samples, batch_size):
+            b_cont = torch.from_numpy(cont_arr[start : start + batch_size])
+            b_cat = torch.from_numpy(cat_arr[start : start + batch_size])
+            b_mask = torch.from_numpy(mask_arr[start : start + batch_size])
+
             if return_attention and isinstance(model, SmallCausalTransformer):
                 out = model(b_cont, b_cat, b_mask, return_attention=True)
                 assert isinstance(out, TransformerForwardOutput)
@@ -713,12 +780,12 @@ def predict_sequence_model(
             else:
                 logits = model(b_cont, b_cat, b_mask)
 
-        logits_f32 = logits.float()
-        if task == "danger_10s":
-            probs = torch.sigmoid(logits_f32.squeeze(-1)).cpu().numpy().astype(np.float64)
-        else:
-            probs = torch.softmax(logits_f32, dim=-1).cpu().numpy().astype(np.float64)
-        prob_parts.append(probs)
+            logits_f32 = logits.float()
+            if task == "danger_10s":
+                probs = torch.sigmoid(logits_f32.squeeze(-1)).cpu().numpy().astype(np.float64)
+            else:
+                probs = torch.softmax(logits_f32, dim=-1).cpu().numpy().astype(np.float64)
+            prob_parts.append(probs)
 
     model.to(orig_device)
 

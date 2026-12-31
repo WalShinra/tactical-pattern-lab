@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
+from sklearn.metrics import (
+    accuracy_score,
+    average_precision_score,
+    brier_score_loss,
+    f1_score,
+    log_loss,
+    roc_auc_score,
+)
 
 from tactical_lab.config import Phase1Config
 from tactical_lab.data import parse_match_events
@@ -13,10 +24,14 @@ from tactical_lab.evaluate import (
     build_experiment_manifest,
     compute_ece_and_reliability,
     match_level_bootstrap_binary,
+    match_level_bootstrap_multiclass,
 )
 from tactical_lab.features import build_causal_feature_bundle
 from tactical_lab.labeling import label_dataset
 from tactical_lab.models_tabular import (
+    _build_binary_estimator,
+    _build_multiclass_estimator,
+    resolve_xgboost_device,
     run_danger_10s_baselines,
     run_next_action_baselines,
     save_phase1_artifacts,
@@ -310,3 +325,111 @@ def test_phase1_baselines_calibration_shap_and_artifacts_smoke(tmp_path: Path) -
     assert (config.artifacts_dir / "shap_importance_danger_10s.csv").exists()
     assert (config.artifacts_dir / "danger_10s_oof_predictions.parquet").exists()
     assert (config.artifacts_dir / "next_action_oof_predictions.parquet").exists()
+
+
+def test_xgboost_device_resolution_cuda_and_cpu_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify XGBoost uses tree_method='hist' and auto-selects cuda/cpu via torch.cuda."""
+    fake_torch_cuda = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: True)
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch_cuda)
+    assert resolve_xgboost_device() == "cuda"
+    bin_cuda = _build_binary_estimator("xgboost", random_seed=42)
+    mc_cuda = _build_multiclass_estimator("xgboost", n_classes=4, random_seed=42)
+    assert bin_cuda.get_params()["tree_method"] == "hist"
+    assert bin_cuda.get_params()["device"] == "cuda"
+    assert mc_cuda.get_params()["tree_method"] == "hist"
+    assert mc_cuda.get_params()["device"] == "cuda"
+
+    # Explicit CPU override always forces CPU even when CUDA is available.
+    assert resolve_xgboost_device("cpu") == "cpu"
+    bin_cpu_override = _build_binary_estimator("xgboost", random_seed=42, device="cpu")
+    assert bin_cpu_override.get_params()["device"] == "cpu"
+
+    # Clean CPU fallback when CUDA is unavailable.
+    fake_torch_cpu = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: False)
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch_cpu)
+    assert resolve_xgboost_device() == "cpu"
+    assert _build_binary_estimator("xgboost", random_seed=42).get_params()["device"] == "cpu"
+
+
+def test_parallel_bootstrap_exact_match_and_determinism() -> None:
+    """Verify accelerated parallel match-level bootstrap matches reference sklearn loop exactly."""
+    rng = np.random.default_rng(123)
+    n_rows = 600
+    match_ids = rng.integers(10, 22, size=n_rows, dtype=np.int64)
+    y_bin = rng.binomial(1, 0.15, size=n_rows).astype(np.int64)
+    # Include tied probabilities to exercise tie-grouping branch alongside untied floats.
+    p_tied = np.round(rng.uniform(0.01, 0.99, size=n_rows), 2)
+    b_tied = (p_tied >= 0.5).astype(np.int64)
+
+    fast_1 = match_level_bootstrap_binary(
+        match_ids, y_bin, p_tied, b_tied, n_resamples=80, ece_bins=10, random_seed=42, n_jobs=1
+    )
+    fast_4 = match_level_bootstrap_binary(
+        match_ids, y_bin, p_tied, b_tied, n_resamples=80, ece_bins=10, random_seed=42, n_jobs=4
+    )
+    assert fast_1 == fast_4
+
+    # Reference sklearn loop with exact same RNG seed.
+    uniq = np.array(sorted(set(match_ids.tolist())), dtype=np.int64)
+    p_clip = np.clip(p_tied.astype(np.float64), 1e-7, 1.0 - 1e-7)
+    pm_y = [y_bin[match_ids == u] for u in uniq]
+    pm_p = [p_clip[match_ids == u] for u in uniq]
+    pm_b = [b_tied[match_ids == u] for u in uniq]
+    ref_rng = np.random.default_rng(42)
+    ref_bin: dict[str, list[float]] = {
+        k: [] for k in ("pr_auc", "roc_auc", "brier_score", "ece", "f1")
+    }
+    for _ in range(80):
+        chosen = ref_rng.integers(0, len(uniq), size=len(uniq))
+        yb = np.concatenate([pm_y[i] for i in chosen])
+        pb = np.concatenate([pm_p[i] for i in chosen])
+        bb = np.concatenate([pm_b[i] for i in chosen])
+        if int(np.sum(yb)) > 0:
+            ref_bin["pr_auc"].append(float(average_precision_score(yb, pb)))
+        if 0 < int(np.sum(yb)) < len(yb):
+            ref_bin["roc_auc"].append(float(roc_auc_score(yb, pb)))
+        ref_bin["brier_score"].append(float(brier_score_loss(yb, pb)))
+        ref_bin["ece"].append(compute_ece_and_reliability(yb, pb, n_bins=10)[0])
+        ref_bin["f1"].append(float(f1_score(yb, bb, zero_division=0)))
+
+    for metric, vals in ref_bin.items():
+        arr = np.asarray(vals, dtype=np.float64)
+        assert fast_4[metric]["n_valid_resamples"] == len(arr)
+        assert abs(fast_4[metric]["bootstrap_mean"] - round(float(np.mean(arr)), 6)) <= 1e-6
+        assert abs(fast_4[metric]["ci_95_low"] - round(float(np.percentile(arr, 2.5)), 6)) <= 1e-6
+        assert abs(fast_4[metric]["ci_95_high"] - round(float(np.percentile(arr, 97.5)), 6)) <= 1e-6
+
+    # Multiclass bootstrap exactness and determinism.
+    y_mc = rng.integers(0, 4, size=n_rows, dtype=np.int64)
+    p_mc = rng.dirichlet([1.0, 1.0, 1.0, 1.0], size=n_rows)
+    fast_mc = match_level_bootstrap_multiclass(
+        match_ids, y_mc, p_mc, n_resamples=80, random_seed=42
+    )
+    pm_ymc = [y_mc[match_ids == u] for u in uniq]
+    pm_pmc = [p_mc[match_ids == u] for u in uniq]
+    ref_rng_mc = np.random.default_rng(42)
+    ref_mc: dict[str, list[float]] = {k: [] for k in ("macro_f1", "log_loss", "accuracy")}
+    for _ in range(80):
+        chosen = ref_rng_mc.integers(0, len(uniq), size=len(uniq))
+        yb = np.concatenate([pm_ymc[i] for i in chosen])
+        pb = np.concatenate([pm_pmc[i] for i in chosen], axis=0)
+        pred = np.argmax(pb, axis=1)
+        ref_mc["macro_f1"].append(
+            float(f1_score(yb, pred, labels=[0, 1, 2, 3], average="macro", zero_division=0))
+        )
+        ref_mc["log_loss"].append(float(log_loss(yb, pb, labels=[0, 1, 2, 3])))
+        ref_mc["accuracy"].append(float(accuracy_score(yb, pred)))
+
+    for metric, vals in ref_mc.items():
+        arr = np.asarray(vals, dtype=np.float64)
+        assert fast_mc[metric]["n_valid_resamples"] == len(arr)
+        assert abs(fast_mc[metric]["bootstrap_mean"] - round(float(np.mean(arr)), 6)) <= 1e-6
+        ci_lo = round(float(np.percentile(arr, 2.5)), 6)
+        ci_hi = round(float(np.percentile(arr, 97.5)), 6)
+        assert abs(fast_mc[metric]["ci_95_low"] - ci_lo) <= 1e-6
+        assert abs(fast_mc[metric]["ci_95_high"] - ci_hi) <= 1e-6
+

@@ -131,7 +131,7 @@ class Phase3Config(BaseModel):
         default_factory=lambda: ["raw", "platt"]
     )
     # Frozen Phase 2 sequence model hyperparameters (zero retuning in Phase 3).
-    batch_size: int = Field(default=512, ge=8)
+    batch_size: int = Field(default=1024, ge=8)
     max_epochs: int = Field(default=25, ge=1)
     early_stopping_patience: int = Field(default=5, ge=1)
     learning_rate: float = Field(default=1e-3, gt=0.0)
